@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.bin binary
+*.res binary
+*.png binary
+src/aero.rs text eol=crlf linguist-generated=true
+src/chars.rs text eol=crlf linguist-generated=true

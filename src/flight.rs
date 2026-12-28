@@ -1,0 +1,451 @@
+//! Fixed-step flight model. Distances here are local to the next gate.
+//! No map is allocated, even for an unlimited flight.
+use crate::draw::Camera;
+use crate::math::*;
+pub const DT: f32 = 1. / 120.;
+pub const MENU: u8 = 0;
+pub const PLAY: u8 = 1;
+pub const PAUSED: u8 = 2;
+pub const CLEAR: u8 = 3;
+pub const LOST: u8 = 4;
+pub const GUIDE: u8 = 5;
+pub const LEFT: u32 = 1;
+pub const RIGHT: u32 = 2;
+pub const UP: u32 = 4;
+pub const DOWN: u32 = 8;
+pub const BOOST: u32 = 16;
+pub const ACCEPT: u32 = 32;
+pub const BACK: u32 = 64;
+pub const PAUSE: u32 = 128;
+pub const RETRY: u32 = 256;
+pub const HELP: u32 = 512;
+pub const HOME: u32 = 1024;
+pub const NEXT: u32 = 2048;
+pub const START: u32 = 4096;
+pub const MISS: u8 = 1;
+pub const HIT: u8 = 2;
+pub const PERFECT: u8 = 3;
+pub const REPAIR: u8 = 4;
+pub const ENDLESS: usize = 3;
+pub const COURSE_COUNT: usize = 4;
+pub const VIEW: f32 = 9.1;
+pub const RISE: f32 = 3.02;
+pub const HORIZON: f32 = 94.;
+pub const DISTANCE: f32 = 286.;
+pub const START_Y: f32 = 12.;
+pub const FULL_HEALTH: u32 = 3;
+pub const REPAIR_COMBO: u32 = 5;
+
+#[derive(Clone, Copy)]
+pub struct Course {
+    pub name: &'static str,
+    pub len: u32,
+    pub step: f32,
+    pub speed: f32,
+    pub radius: f32,
+    pub theme: usize,
+}
+pub const TRACKS: [Course; 4] = [
+    Course {
+        name: "晴空海湾",
+        len: 18,
+        step: 36.,
+        speed: 18.,
+        radius: 4.25,
+        theme: 0,
+    },
+    Course {
+        name: "落日航线",
+        len: 24,
+        step: 34.,
+        speed: 20.,
+        radius: 3.75,
+        theme: 1,
+    },
+    Course {
+        name: "星夜群岛",
+        len: 30,
+        step: 32.,
+        speed: 22.,
+        radius: 3.48,
+        theme: 2,
+    },
+    Course {
+        name: "无尽远航",
+        len: 0,
+        step: 34.,
+        speed: 19.,
+        radius: 3.90,
+        theme: 0,
+    },
+];
+#[derive(Clone, Copy, Default)]
+pub struct Record {
+    pub score: u32,
+    pub badge: u32,
+}
+#[derive(Default)]
+pub struct Input {
+    pub held: u32,
+    pub pointer: bool,
+    pub mx: i32,
+    pub my: i32,
+}
+impl Input {
+    #[inline]
+    pub fn key(&self, key: u32) -> bool {
+        self.held & key != 0
+    }
+    #[cfg(not(lab))]
+    pub fn reset(&mut self) {
+        self.held = 0;
+        self.pointer = false;
+    }
+}
+#[derive(Clone, Copy)]
+pub struct Flight {
+    pub step: u64,
+    pub mode: u8,
+    pub before: u8,
+    pub course: usize,
+    pub seed: u32,
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub bank: f32,
+    pub pitch: f32,
+    pub distance: f32,
+    pub travel: f32,
+    pub speed: f32,
+    pub turbo: f32,
+    pub fuel: f32,
+    pub done: u32,
+    pub hits: u32,
+    pub stars: u32,
+    pub streak: u32,
+    pub best_streak: u32,
+    pub score: u32,
+    pub best: [Record; COURSE_COUNT],
+    pub new_record: bool,
+    pub shield: u32,
+    pub last: u8,
+    pub reward: u32,
+    pub time: f32,
+    pub fx: f32,
+    pub ticks: u32,
+    pub mouse_over: u8,
+}
+impl Flight {
+    #[inline]
+    pub fn track(&self) -> Course {
+        TRACKS[self.course]
+    }
+    pub fn theme(&self) -> usize {
+        if self.course == ENDLESS && self.mode != MENU && self.mode != GUIDE {
+            (self.done as usize / 24) % 3
+        } else {
+            self.track().theme
+        }
+    }
+    pub fn reset(&mut self) {
+        self.x = 0.;
+        self.y = START_Y;
+        self.vx = 0.;
+        self.vy = 0.;
+        self.bank = 0.;
+        self.pitch = 0.;
+        self.distance = self.track().step * 1.21;
+        self.travel = 0.;
+        self.speed = self.track().speed;
+        self.turbo = 0.;
+        self.fuel = 1.;
+        self.done = 0;
+        self.hits = 0;
+        self.stars = 0;
+        self.streak = 0;
+        self.best_streak = 0;
+        self.score = 0;
+        self.shield = FULL_HEALTH;
+        self.last = 0;
+        self.reward = 0;
+        self.time = 0.;
+        self.fx = 0.;
+        self.ticks = 0;
+        self.new_record = false;
+    }
+    pub fn start(&mut self) {
+        if self.course == ENDLESS && self.mode == MENU {
+            self.seed = hash(self.seed.wrapping_add(self.step as u32))
+        }
+        self.reset();
+        self.mode = PLAY;
+    }
+    pub fn action(&mut self, k: u32) {
+        let mode = self.mode;
+        if mode == GUIDE {
+            if k & (BACK | HELP | ACCEPT | BOOST | PAUSE | HOME) != 0 {
+                self.mode = self.before
+            }
+            return;
+        }
+        if k == HELP && (mode == MENU || mode == PAUSED) {
+            self.before = mode;
+            self.mode = GUIDE;
+            return;
+        }
+        if k == HOME || (k == BACK && matches!(mode, PAUSED | CLEAR | LOST)) {
+            self.reset();
+            self.mode = MENU;
+            return;
+        }
+        match mode {
+            MENU => {
+                if k & (LEFT | RIGHT | UP | DOWN) != 0 {
+                    let d = if k & (LEFT | UP) != 0 {
+                        COURSE_COUNT - 1
+                    } else {
+                        1
+                    };
+                    self.course = (self.course + d) % COURSE_COUNT;
+                    self.reset();
+                } else if k & (START | ACCEPT | BOOST) != 0 {
+                    self.start()
+                }
+            }
+            PLAY => {
+                if k == RETRY {
+                    self.start()
+                } else if k & (BACK | PAUSE) != 0 {
+                    self.mode = PAUSED
+                }
+            }
+            PAUSED => {
+                if k == RETRY {
+                    self.start()
+                } else if k & (PAUSE | ACCEPT | BOOST) != 0 {
+                    self.mode = PLAY
+                }
+            }
+            CLEAR | LOST => {
+                if mode == CLEAR && k & (NEXT | RIGHT) != 0 {
+                    self.course = (self.course + 1) % COURSE_COUNT;
+                    self.mode = MENU;
+                    self.start()
+                } else if k & (ACCEPT | RETRY | BOOST) != 0 {
+                    self.start()
+                }
+            }
+            _ => {}
+        }
+    }
+    #[inline]
+    pub fn challenge(&self) -> f32 {
+        if self.course == ENDLESS {
+            (self.done as f32 / 85.).min(1.)
+        } else {
+            0.
+        }
+    }
+    #[inline]
+    pub fn radius(&self) -> f32 {
+        self.track().radius - 0.59 * self.challenge()
+    }
+    /// The first gate of every route is directly ahead and can be flown hands free.
+    pub fn gate(&self, offset: u32) -> V {
+        self.point(
+            self.done.wrapping_add(offset),
+            self.distance + self.track().step * offset as f32,
+        )
+    }
+    pub fn point(&self, n: u32, z: f32) -> V {
+        if n == 0 {
+            return v(0., START_Y, z);
+        }
+        let phase = (n % 16384) as f32;
+        let (x, y) = match self.course {
+            0 => {
+                let x = [
+                    0., 4., 8., 6., 0., -6., -9., -6., 1., 8., 10., 5., -3., -10., -8., -1., 6., 0.,
+                ];
+                let y = [
+                    0., 1., 2., 0., -2.5, -4., -1., 3., 4., 2., -2., -4., -2., 2., 5., 3., 0., 0.,
+                ];
+                (x[n as usize % 18], y[n as usize % 18])
+            }
+            1 => (
+                9.4 * sin(phase * 0.78) + 2.3 * sin(phase * 1.46),
+                4.9 * sin(phase * 1.13) + 0.7 * sin(phase * 0.64),
+            ),
+            2 => (
+                8.3 * sin(phase * 1.05) + 2.4 * sin(phase * 1.93),
+                4.4 * sin(phase * 1.41) + 1.35 * sin(phase * 0.81),
+            ),
+            _ => {
+                // Smooth, bounded neighboring differences independent of play time.
+                let d = ((n as f32) / 85.).min(1.);
+                let a = |k: u32| signed(hash(self.seed ^ k));
+                let radius = 8. + d * 1.66;
+                let xx = sin(phase * 0.763 + a(n / 24) * 0.51) * radius + 1.27 * a(n + 300);
+                let yy = sin(phase * 1.027 + 1.17) * 4.6 + 1.19 * a(n + 100);
+                (xx, yy)
+            }
+        };
+        v(x, START_Y + y, z)
+    }
+    pub fn error(&self) -> f32 {
+        let g = self.gate(0);
+        sqrt(sq(g.x - self.x) + sq(g.y - self.y))
+    }
+    pub fn camera(&self) -> Camera {
+        let t = self.time;
+        let shake = if self.last == MISS {
+            self.fx * self.fx
+        } else {
+            0.
+        };
+        Camera {
+            eye: v(
+                self.x * 0.785 + 0.062 * shake * sin(t * 74.),
+                self.y
+                    + RISE
+                    + ((START_Y - self.y) * 0.117).min(0.20)
+                    + sin(t * 2.4) * 0.033
+                    + 0.06 * shake * sin(t * 95.),
+                self.travel,
+            ),
+            f: DISTANCE - self.turbo * 23.,
+            hy: HORIZON + self.turbo * 5.,
+            cx: 240.,
+        }
+    }
+    #[inline]
+    pub fn award(&self) -> u32 {
+        if self.mode != CLEAR {
+            0
+        } else if self.hits == self.track().len && self.stars * 2 >= self.hits {
+            3
+        } else if self.hits * 10 >= self.track().len * 9 {
+            2
+        } else {
+            1
+        }
+    }
+    fn finish(&mut self, mode: u8) {
+        self.mode = mode;
+        let old = self.best[self.course];
+        self.new_record = self.score > old.score;
+        self.best[self.course] = Record {
+            score: old.score.max(self.score),
+            badge: old.badge.max(self.award()),
+        };
+    }
+    fn cross(&mut self, err: f32) {
+        let r = self.radius();
+        self.done += 1;
+        self.reward = 0;
+        if err <= r {
+            self.hits += 1;
+            self.streak += 1;
+            self.best_streak = self.best_streak.max(self.streak);
+            self.reward = 100 + 10 * (self.streak - 1).min(9);
+            self.last = HIT;
+            if err <= r * 0.42 {
+                self.stars += 1;
+                self.last = PERFECT;
+                self.reward += 60;
+                self.fuel = (self.fuel + 0.26).min(1.)
+            } else {
+                self.fuel = (self.fuel + 0.13).min(1.)
+            }
+            if self.turbo > 0.54 {
+                self.reward += 40;
+            }
+            if self.streak % REPAIR_COMBO == 0 && self.shield < FULL_HEALTH {
+                self.shield += 1;
+                self.last = REPAIR;
+            }
+            self.score = self.score.saturating_add(self.reward);
+        } else {
+            self.shield -= 1;
+            self.streak = 0;
+            self.last = MISS;
+        }
+        self.fx = 1.;
+        if self.shield == 0 {
+            self.finish(LOST)
+        } else if self.track().len != 0 && self.done >= self.track().len {
+            self.finish(CLEAR)
+        }
+    }
+    pub fn tick(&mut self, input: &Input) {
+        if matches!(self.mode, PAUSED | GUIDE) {
+            return;
+        }
+        self.step = self.step.wrapping_add(1);
+        if self.mode == MENU {
+            self.time = (self.step % 491520) as f32 * DT;
+            return;
+        }
+        if self.mode != PLAY {
+            return;
+        }
+        self.ticks = self.ticks.wrapping_add(1);
+        self.time = self.ticks as f32 * DT;
+        self.fx = (self.fx - DT * 1.15).max(0.);
+        let forced = input.key(BOOST) && self.fuel > 0.;
+        let aim = if forced { 1. } else { 0. };
+        self.turbo += (aim - self.turbo) * DT * 6.75;
+        if forced {
+            self.fuel = (self.fuel - DT * 0.33).max(0.);
+        } else if !input.key(BOOST) {
+            self.fuel = (self.fuel + DT * 0.065).min(1.)
+        }
+        let speed = self.track().speed + 4.4 * self.challenge();
+        self.speed = speed * (1. + self.turbo * 0.50);
+        let mut dx = (input.key(RIGHT) as i32 - input.key(LEFT) as i32) as f32;
+        let mut dy = (input.key(UP) as i32 - input.key(DOWN) as i32) as f32;
+        if input.pointer && dx == 0. && dy == 0. {
+            // Use the same perspective as the visible reticle at the gate plane.
+            let cam = self.camera();
+            let z = self.travel + VIEW + self.distance;
+            let aim = cam.project(v(self.x, self.y, z));
+            let scale = cam.factor(z);
+            dx = (((input.mx as f32 - aim.x) / scale - self.vx * 0.064) * 0.68).clamp(-1., 1.);
+            dy = (((aim.y - input.my as f32) / scale - self.vy * 0.064) * 0.82).clamp(-1., 1.);
+            if dx.abs() < 0.075 {
+                dx = 0.
+            }
+            if dy.abs() < 0.075 {
+                dy = 0.
+            }
+        }
+        let old = v(self.x, self.y, 0.);
+        let agility = 1. + self.turbo * 0.18;
+        self.vx += (dx * 11.5 * agility - self.vx) * DT * if dx == 0. { 14. } else { 9. };
+        self.vy += (dy * 8.65 * agility - self.vy) * DT * if dy == 0. { 14. } else { 9. };
+        self.x = (self.x + self.vx * DT).clamp(-15., 15.);
+        self.y = (self.y + self.vy * DT).clamp(4.1, 20.35);
+        if self.x.abs() >= 15. {
+            self.vx = 0.
+        }
+        if self.y <= 4.1 || self.y >= 20.35 {
+            self.vy = 0.
+        }
+        self.bank += (self.vx * 0.053 - self.bank) * DT * 8.;
+        self.pitch += (self.vy * 0.026 - self.pitch) * DT * 7.;
+        let dz = self.speed * DT;
+        self.distance -= dz;
+        self.travel = (self.travel + dz) % 61440.;
+        if self.distance <= 0. {
+            let q = self.gate(0);
+            let at = old.mix(
+                v(self.x, self.y, 0.),
+                (1. + self.distance / dz).clamp(0., 1.),
+            );
+            let error = sqrt(sq(q.x - at.x) + sq(q.y - at.y));
+            self.cross(error);
+            self.distance += self.track().step;
+        }
+    }
+}

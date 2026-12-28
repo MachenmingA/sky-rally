@@ -1,0 +1,27 @@
+# Native builds and local test runs
+/*.exe
+/*.dll
+/*.lib
+/*.exp
+/*.pdb
+/*.obj
+/*.png
+/target/
+/dist/
+/release/
+/build/
+/rustc*/
+__pycache__/
+*.py[cod]
+
+# Editor, local configuration and credentials
+.idea/
+.vscode/
+.venv/
+.env
+.env.*
+*.pem
+*.key
+node_modules/
+Thumbs.db
+.DS_Store
