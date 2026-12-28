@@ -72,9 +72,10 @@ fn shadow(g: &mut Canvas, c: P, d: Pt, r: f32) {
 }
 fn enemy(g: &mut Canvas, e: &Foe, t: f32, b: &Battle) {
     let c = view(b, e.at);
-    let heavy = e.kind == TANK;
+    let heavy = matches!(e.kind, TANK | ELITE);
     let d = e.delta;
     let k = match e.kind {
+        ELITE => 1.74,
         TANK => 1.39,
         BLIMP => 1.16,
         ACE => 0.91,
@@ -94,12 +95,14 @@ fn enemy(g: &mut Canvas, e: &Foe, t: f32, b: &Battle) {
     let base = match e.kind {
         ACE => HAZARD,
         BLIMP => BLUE,
+        ELITE => HAZARD,
         TANK => METAL,
         _ => PURPLE,
     };
     let trim = match e.kind {
         ACE => GOLD,
         BLIMP => VIOLET,
+        ELITE => GOLD,
         TANK => ORANGE,
         _ => PINK,
     };
@@ -165,7 +168,27 @@ fn enemy(g: &mut Canvas, e: &Foe, t: f32, b: &Battle) {
         if e.freeze > 0 { CYAN } else { trim },
     );
     disk(g, pt(0., 1., 3.), 1, if e.flash > 0 { RED } else { PAPER });
-    if matches!(e.kind, TANK | BLIMP) && e.reload < 20 && e.freeze == 0 {
+    if e.kind == ELITE {
+        let (x, y) = pos(c);
+        for s in [-1., 1.] {
+            let q = pt(9. * s, -3., 2.);
+            g.tri(q, pt(11. * s, 9., 1.), pt(6. * s, 1., 3.), GOLD);
+            g.line(q, pt(11. * s, 9., 1.), PAPER);
+            disk(g, pt(5. * s, 4., 3.), 3, HAZARD + 2);
+            disk(g, pt(5. * s, 4., 3.), 1, GOLD);
+        }
+        g.rect(x - 17, y - 24, 34, 5, INK);
+        g.rect(
+            x - 16,
+            y - 23,
+            round(32. * e.hp as f32 / e.full_hp.max(1) as f32),
+            3,
+            GOLD,
+        );
+        g.linei(x - 4, y - 28, x, y - 25, GOLD);
+        g.linei(x, y - 25, x + 4, y - 28, GOLD);
+    }
+    if matches!(e.kind, TANK | BLIMP | ELITE) && e.reload < 20 && e.freeze == 0 {
         let q = pt(0., 10., 1.);
         let (x, y) = pos(q);
         g.spark(x, y, 4, RED);
@@ -181,10 +204,46 @@ fn boss(g: &mut Canvas, e: &Foe, b: &Battle) {
     let d = (O - e.at).unit();
     let u = d.side();
     let pt = |x: f32, y: f32, z: f32| c.offset(x * u.x + y * d.x, (x * u.y + y * d.y) * ISO - z);
-    let hue = [GOLD, PINK, CYAN][b.phase()];
+    let hue = if b.long() && b.final_area() {
+        GOLD
+    } else {
+        [GOLD, PINK, CYAN][b.phase()]
+    };
     let base = [PURPLE, HAZARD, BLUE][b.phase()];
     let light = if e.flash >= 3 { IVORY + 7 } else { base + 6 };
     shadow(g, c, d, 53.);
+    if b.long() && (b.area >= 3 || b.final_area()) {
+        let final_boss = b.final_area();
+        let r = if final_boss { 69. } else { 59. };
+        let n = if final_boss {
+            8
+        } else if b.area >= 6 {
+            6
+        } else {
+            4
+        };
+        for j in 0..n {
+            let a =
+                t * (if e.hp < b.boss_hp / 2 { -1.8 } else { -0.81 }) + TAU * j as f32 / n as f32;
+            let orbit = |a: f32, r: f32| c.offset(cos(a) * r, sin(a) * r * ISO);
+            let q = orbit(a, r);
+            g.quad(
+                orbit(a - 0.19, r - 4.),
+                q,
+                orbit(a + 0.19, r - 4.),
+                orbit(a, r - 8.),
+                if final_boss { HAZARD + 4 } else { base + 5 },
+            );
+            g.line(q, orbit(a + 0.19, r - 4.), hue);
+            g.line(q, orbit(a - 0.19, r - 4.), PAPER);
+            if final_boss {
+                let tip = orbit(a, r + 4.);
+                disk(g, tip, 4, INK);
+                disk(g, tip, 2, if e.reload < 10 { CORAL } else { GOLD });
+                g.line(orbit(a, r - 10.), orbit(a, r - 18.), HAZARD + 6);
+            }
+        }
+    }
     if b.phase() == 2 {
         for (r, col) in [(47., PURPLE + 3), (45., GLOW + 3), (33., GLOW + 1)] {
             loop_line(g, c, r, r * ISO, 36, col);
@@ -420,13 +479,18 @@ fn shots(g: &mut Canvas, b: &Battle) {
             tracer(g, tail(6.), a, 1.65, SCARLET + 5, PAPER);
             disk(g, a, 1, GOLD);
         } else {
-            let glow = if q.kind == SCOUT { MINT } else { GOLD };
+            let glow = match q.kind {
+                SCOUT | DRONE => MINT,
+                PETAL => PINK,
+                REFLECT => CYAN,
+                _ => GOLD,
+            };
             tracer(
                 g,
                 tail(11.),
                 a,
                 1.45,
-                if q.kind == SCOUT { GLOW + 2 } else { ORANGE },
+                if q.kind != NORMAL { GLOW + 2 } else { ORANGE },
                 glow,
             );
             g.line(tail(5.), a, WHITE);
@@ -440,6 +504,13 @@ fn shots(g: &mut Canvas, b: &Battle) {
         let (a, end) = (view(b, arc.a), view(b, arc.b));
         if a.y.max(end.y) + 7. < g.top as f32 || a.y.min(end.y) - 7. > (g.top + ROWS as i32) as f32
         {
+            continue;
+        }
+        if arc.color == 7 {
+            tracer(g, a, end, arc.ttl as f32 * 0.48, ORANGE, GOLD);
+            if arc.ttl > 3 {
+                tracer(g, a, end, 1.2, GOLD, WHITE);
+            }
             continue;
         }
         let length = sqrt((arc.a - arc.b).len2());
@@ -478,7 +549,12 @@ fn bursts(g: &mut Canvas, b: &Battle) {
         let a = view(b, e.at);
         let r = e.scale as f32;
         let rad = r * (f * (2. - f));
-        if !near(g, a, rad * 1.32 + 28.) {
+        let extent = if e.kind == K_CRIT {
+            42.
+        } else {
+            rad * 1.32 + 28.
+        };
+        if !near(g, a, extent) {
             continue;
         }
         let (x, y) = pos(a);
@@ -502,6 +578,24 @@ fn bursts(g: &mut Canvas, b: &Battle) {
                     g.spark(i, j, round(4. * (1. - f)), col);
                 }
             }
+            K_LINK => {
+                let c = crate::arsenal::hue(e.scale as usize);
+                for i in 0..4 {
+                    let s = circle(i as f32 * PI * 0.5 + f * 1.5);
+                    let q = a.offset(s.x * (13. + f * 9.), s.y * (13. + f * 9.) * ISO);
+                    disk(g, q, if f < 0.6 { 2 } else { 1 }, c);
+                    if f < 0.5 {
+                        disk(g, q, 1, PAPER);
+                    }
+                }
+            }
+            K_SLICE => {
+                for i in 0..5 {
+                    let angle = (i as f32 + f * 4.) * TAU / 5.;
+                    let s = |n: f32| a.offset(cos(n) * rad, sin(n) * rad * ISO);
+                    tracer(g, s(angle), s(angle + 0.83), 1.8, PINK, WHITE);
+                }
+            }
             K_HIT => {
                 let mag = round(r * (1. - f));
                 g.spark(x, y, mag, ORANGE);
@@ -515,7 +609,7 @@ fn bursts(g: &mut Canvas, b: &Battle) {
                     g.spark(x, y, round((1. - f * 3.) * 10.), WHITE);
                 }
                 let sz = if f < 0.29 { 2 } else { 1 };
-                let left = x - 8 * sz;
+                let left = x - 3 * sz * (e.scale.max(1).ilog10() as i32 + 1);
                 g.number(left + 1, yy + 1, e.scale as u32, 1, sz, INK);
                 g.number(left, yy, e.scale as u32, 1, sz, GOLD);
                 g.letter(
@@ -737,6 +831,59 @@ fn friendly(g: &mut Canvas, air: &mut Air, b: &Battle) {
         disk(g, q(-5., 0.), 2, AQUA);
     }
 }
+fn air_raid(g: &mut Canvas, b: &Battle) {
+    let strike = b.strike;
+    if strike.timer == 0 {
+        return;
+    }
+    let active = !strike.tracking();
+    let col = if active { CORAL } else { GOLD };
+    let fade = strike.timer as f32 / strike.span as f32;
+    let r = strike.radius();
+    for j in 0..strike.count() {
+        let c = view(b, strike.center(j));
+        // The diving tracer can intersect a strip far above its target.
+        if !near(g, c, r + 11.)
+            && !(strike.timer <= 10
+                && near(g, c.offset(0., -(strike.timer as f32) * 12. - 14.5), 19.))
+        {
+            continue;
+        }
+        let q = |a: f32, k: f32| c.offset(cos(a) * k, sin(a) * k * ISO);
+        if active && strike.timer < 21 {
+            let (x, y) = pos(c);
+            for i in -6..=6 {
+                let half = round(r * sqrt(1. - sq(i as f32 / 7.)));
+                let row = y + round(r * ISO * i as f32 / 7.);
+                if row >= g.top && row < g.top + ROWS as i32 {
+                    for dx in (-half..=half).step_by(5) {
+                        g.dot(x + dx, row, HAZARD + 5);
+                    }
+                }
+            }
+        }
+        loop_line(g, c, r + 1., (r + 1.) * ISO, 30, INK);
+        loop_line(g, c, r, r * ISO, 30, col);
+        loop_line(
+            g,
+            c,
+            r * fade,
+            r * fade * ISO,
+            20,
+            if active { PINK } else { PAPER },
+        );
+        for n in 0..4 {
+            let a = n as f32 * PI * 0.5;
+            g.tri(q(a, r - 4.), q(a - 0.11, r + 5.), q(a + 0.11, r + 5.), col);
+            g.line(q(a, r), q(a, r + 5.), WHITE);
+        }
+        if strike.timer <= 10 {
+            let top = c.offset(0., -(strike.timer as f32) * 12.);
+            tracer(g, top.offset(0., -29.), top, 2.6, CORAL, WHITE);
+        }
+    }
+}
+
 pub fn draw(g: &mut Canvas, air: &mut Air, b: &Battle) {
     sea(g, b);
     let t = b.time();
@@ -761,6 +908,7 @@ pub fn draw(g: &mut Canvas, air: &mut Air, b: &Battle) {
         loop_line(g, xy(O), r, r * ISO, 56, GOLD);
         loop_line(g, xy(O), r * 0.986, r * ISO * 0.986, 56, WHITE);
     }
+    air_raid(g, b);
     friendly(g, air, b);
     for q in &b.enemy_shots {
         if q.ttl == 0 {

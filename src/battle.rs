@@ -2,6 +2,14 @@
 //! scenery moves relative to the player, so the small fixed entity arrays do
 //! not depend on how long a run lasts.
 use crate::{arsenal::*, flight::*, math::*};
+#[path = "links.rs"]
+mod links;
+#[path = "weapons.rs"]
+mod weapons;
+pub use links::*;
+#[path = "expedition.rs"]
+mod expedition;
+pub use expedition::*;
 pub const FOES: usize = 104;
 pub const SHOTS: usize = 120;
 pub const BULLETS: usize = 60;
@@ -9,6 +17,7 @@ pub const LOOT: usize = 100;
 pub const BURSTS: usize = 56;
 pub const BOLTS: usize = 24;
 pub const BOSS: u8 = 5;
+pub const ELITE: u8 = 6;
 pub const DART: u8 = 1;
 pub const BLIMP: u8 = 2;
 pub const TANK: u8 = 3;
@@ -18,7 +27,6 @@ pub const REPAIR_ORB: u8 = 2;
 pub const MAGNET_ORB: u8 = 3;
 pub const NANO: u8 = 4;
 pub const TICK: f32 = 1. / 60.;
-pub const ROUNDS: u32 = 3;
 pub const ROUND_TIME: u32 = 30 * 60;
 pub const BOT: u32 = 1 << 21;
 pub const ORIGIN: f32 = 137.;
@@ -36,9 +44,14 @@ pub const K_AWAKEN: u8 = 9;
 pub const K_LEVEL: u8 = 10;
 pub const K_LOOT: u8 = 11;
 pub const K_LIGHT: u8 = 12;
+pub const K_LINK: u8 = 13;
+pub const K_SLICE: u8 = 14;
 pub const NORMAL: u8 = 1;
 pub const MISSILE: u8 = 2;
 pub const SCOUT: u8 = 3;
+pub const DRONE: u8 = 4;
+pub const PETAL: u8 = 5;
+pub const REFLECT: u8 = 6;
 
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Pt {
@@ -98,6 +111,7 @@ pub struct Foe {
     pub at: Pt,
     pub delta: Pt,
     pub hp: i32,
+    pub full_hp: i32,
     pub ttl: u16,
     pub reload: u16,
     pub kind: u8,
@@ -113,9 +127,13 @@ impl Foe {
         self.kind != 0 && self.hp > 0
     }
     #[inline]
+    pub fn armored(self) -> bool {
+        matches!(self.kind, BOSS | TANK | ELITE)
+    }
     pub fn radius(&self) -> f32 {
         match self.kind {
             BOSS => 26.,
+            ELITE => 16.,
             TANK => 11.,
             BLIMP | ACE => 9.,
             _ => 6.8,
@@ -153,7 +171,7 @@ pub struct Burst {
     pub kind: u8,
     pub age: u8,
     pub duration: u8,
-    pub scale: u8,
+    pub scale: u16,
     pub seed: u16,
 }
 #[derive(Clone, Copy, Default)]
@@ -168,7 +186,15 @@ pub struct Battle {
     pub loadout: usize,
     pub hard: bool,
     pub auto: bool,
-    pub best: [u32; 2],
+    pub best: [u32; 8],
+    pub route: usize,
+    pub strike: Strike,
+    pub next_strike: u32,
+    pub barrages: u16,
+    pub dodges: u16,
+    pub elites: u16,
+    pub wounds: u16,
+    pub nova_lock: u16,
     pub build: Build,
     pub ticks: u32,
     pub area: u32,
@@ -178,7 +204,17 @@ pub struct Battle {
     pub frenzy: u16,
     pub frenzies: u16,
     pub nova_count: u16,
-    pub linked_hits: [u32; 3],
+    // Zero rotates, 1..=WEAPONS pins a payload. Preserve preferences on retry.
+    pub pins: [u8; WEAPONS],
+    pub plans: [u8; WEAPONS],
+    pub planned_first: usize,
+    pub priority: usize,
+    pub relays: [Relay; WEAPONS],
+    pub last_relay: [u8; 2],
+    pub feedback: u8,
+    pub evaded: u8,
+    #[cfg(lab)]
+    pub relay_events: [[u32; WEAPONS]; WEAPONS],
     pub sync: u8,
     pub sync_time: u8,
     pub speed: Pt,
@@ -216,8 +252,9 @@ pub struct Battle {
     pub finish: u8,
     pub rng: u32,
     pub draft_rng: u32,
-    pub cd: [u16; 6],
-    pub fired: [u16; 6],
+    pub cd: [u16; WEAPONS],
+    pub echo_ice: u8,
+    pub fired: [u16; WEAPONS],
     pub level_wait: u16,
     pub spawn: u16,
     pub made: u32,
@@ -241,11 +278,19 @@ pub struct Battle {
 }
 impl Battle {
     pub fn start(&mut self, seed: u32) {
+        let (route, pins, priority) = (self.route, self.pins, self.priority);
+        let (plans, planned_first) = (self.plans, self.planned_first);
         let (primary, hard, auto, best) = (self.loadout, self.hard, self.auto, self.best);
         // This structure contains only scalar values and fixed arrays of them.
         unsafe {
             core::ptr::write_bytes(self, 0, 1);
         }
+        self.route = route;
+        self.pins = pins;
+        self.plans = plans;
+        self.planned_first = planned_first;
+        self.priority = priority;
+        self.next_strike = 60 * 31;
         self.loadout = primary;
         self.hard = hard;
         self.auto = auto;
@@ -253,7 +298,7 @@ impl Battle {
         self.rng = hash(seed);
         self.draft_rng = hash(seed ^ 0xca7538);
         self.build = Build::start(primary);
-        self.max_hp = if hard { 6 } else { 8 };
+        self.max_hp = if hard && !self.long() { 6 } else { 8 };
         self.hp = self.max_hp;
         self.shield = 65;
         self.energy = 64;
@@ -299,25 +344,6 @@ impl Battle {
     pub fn power(&self) -> f32 {
         1. + self.build.rank[POWER] as f32 * 0.30 + self.build.bonus as f32 * 0.12
     }
-    pub fn drones(&self) -> usize {
-        [0, 1, 2, 4][self.build.rank[WING] as usize] + 2 * self.build.rank[CLONE] as usize
-    }
-    pub fn satellite(&self, k: usize) -> Pt {
-        let a = self.time() * 1.62 + TAU * k as f32 / self.drones().max(2) as f32;
-        circle(a) * (30. + 3.0 * sin(a * 2.))
-    }
-    pub fn blade_count(&self) -> usize {
-        [0, 2, 4, 8][self.build.rank[BLADE] as usize]
-    }
-    pub fn blade(&self, i: usize) -> Pt {
-        let outer = self.build.rank[BLADE] > 1;
-        let a = self.time() * 3.16 + TAU * (i % 4) as f32 / if outer { 4. } else { 2. };
-        if i >= 4 {
-            circle(-a * 1.37) * 39.
-        } else {
-            circle(a) * if outer { 62. } else { 49. }
-        }
-    }
     fn next(&mut self) -> u32 {
         self.rng = hash(self.rng);
         self.rng
@@ -330,6 +356,9 @@ impl Battle {
         self.note_time = time;
     }
     fn spark(&mut self, at: Pt, kind: u8, scale: u8, duration: u8) {
+        self.burst(at, kind, scale as u16, duration);
+    }
+    fn burst(&mut self, at: Pt, kind: u8, scale: u16, duration: u8) {
         self.sparks[self.spark_pos] = Burst {
             at,
             kind,
@@ -353,15 +382,21 @@ impl Battle {
         let id = self.next() as u8;
         let d = (self.area.min(16) as f32) * 0.94 + self.wave.min(ROUND_TIME) as f32 * 0.00036;
         let h = if self.hard { 1.35 } else { 1. };
-        let hp = match kind {
-            BOSS => {
-                ((1150. + self.area.min(16) as f32 * 1730. + sq(self.area.min(9) as f32) * 400.)
-                    * h) as i32
+        let hp = if self.long() {
+            self.hp_for(kind)
+        } else {
+            match kind {
+                BOSS => {
+                    ((1150.
+                        + self.area.min(16) as f32 * 1730.
+                        + sq(self.area.min(9) as f32) * 400.)
+                        * h) as i32
+                }
+                TANK => ((63. + d * 51.) * h) as i32,
+                BLIMP => ((26. + d * 23.) * h) as i32,
+                ACE => ((20. + d * 13.) * h) as i32,
+                _ => ((9. + d * 7.0) * h) as i32,
             }
-            TANK => ((63. + d * 51.) * h) as i32,
-            BLIMP => ((26. + d * 23.) * h) as i32,
-            ACE => ((20. + d * 13.) * h) as i32,
-            _ => ((9. + d * 7.0) * h) as i32,
         };
         let Some(i) = self.enemies.iter().position(|q| q.kind == 0) else {
             return false;
@@ -370,10 +405,17 @@ impl Battle {
             at,
             delta: (O - at).unit(),
             hp,
+            full_hp: hp,
             kind,
             ttl: 0,
-            reload: if kind == BOSS {
-                98
+            reload: if kind == ELITE {
+                40
+            } else if kind == BOSS {
+                if self.long() {
+                    59
+                } else {
+                    98
+                }
             } else {
                 60 + id as u16 % 80
             },
@@ -391,13 +433,18 @@ impl Battle {
     }
     fn spawn_wave(&mut self) {
         self.wave = self.wave.saturating_add(1);
-        self.boss_soon = !self.boss() && self.wave >= ROUND_TIME - 140;
-        if self.wave >= ROUND_TIME && !self.boss() {
+        self.boss_soon = !self.boss() && self.wave >= self.duration() - 140;
+        if self.wave >= self.duration() && !self.boss() {
             let enemy = pt(0., -177.);
             if self.spawn_at(enemy, BOSS) {
                 self.spawn = 88;
+                self.next_strike = self.next_strike.min(94);
                 self.boss_soon = false;
             }
+            return;
+        }
+        if self.long() {
+            self.fleet();
             return;
         }
         self.spawn = self.spawn.saturating_sub(1);
@@ -494,17 +541,28 @@ impl Battle {
         shift
     }
     fn enemy_round(&mut self, at: Pt, dir: Pt, speed: f32) {
+        let pace = if self.long() {
+            1. + self.danger() * 0.047
+        } else {
+            1.
+        };
         if let Some(p) = self.enemy_shots.iter_mut().find(|p| p.ttl == 0) {
             *p = Pellet {
                 at,
-                v: dir * (speed * TICK),
+                v: dir * (speed * TICK * pace),
                 ttl: 370,
             }
         }
     }
     fn enemy_fire(&mut self, e: &mut Foe) {
         let aim = (O - e.at).unit();
-        if e.kind == BOSS {
+        if e.kind == ELITE {
+            let n = if self.danger() >= 5. { 2 } else { 1 };
+            for j in -n..=n {
+                self.enemy_round(e.at, aim.rot(j as f32 * 0.36), 70.);
+            }
+            e.reload = if self.hard { 65 } else { 93 };
+        } else if e.kind == BOSS {
             let phase = self.phase();
             let n = if e.hp < self.boss_hp / 2 { 2 } else { 1 };
             if phase == 2 {
@@ -566,11 +624,43 @@ impl Battle {
             }
             e.reload = if self.hard { 120 } else { 165 };
         }
+        if self.long() && e.kind == BOSS {
+            let level = self.threat().min(10);
+            if level >= 4 && e.volley % 3 == 1 {
+                for j in -1..=1 {
+                    self.enemy_round(e.at + aim * 24., aim.rot(j as f32 * 0.29), 102.);
+                }
+            }
+            if (self.final_area() || level >= 7) && e.hp < self.boss_hp / 2 && e.volley % 3 == 0 {
+                for j in 0..10 {
+                    self.enemy_round(
+                        e.at,
+                        circle(j as f32 * TAU / 10. + e.volley as f32 * 0.19),
+                        65.,
+                    );
+                }
+            }
+            e.reload = (e.reload * (36 - level as u16) / 36).max(14);
+        }
         e.volley = e.volley.wrapping_add(1);
     }
     fn advance_enemies(&mut self, motion: Pt) {
-        let scale = (1. + (self.area as f32 * 0.092).min(0.85))
-            * if self.hard { 1.20 } else { 1. }
+        let scale = (1.
+            + (if self.long() {
+                self.danger() * 0.092
+            } else {
+                self.area as f32 * 0.092
+            })
+            .min(0.91))
+            * if self.hard {
+                if self.long() && self.danger() < 1.5 {
+                    1.05
+                } else {
+                    1.20
+                }
+            } else {
+                1.
+            }
             * if self.build.rank[SLOW] > 0 { 0.70 } else { 1. };
         for i in 0..FOES {
             let mut e = self.enemies[i];
@@ -596,6 +686,10 @@ impl Battle {
             let v = match e.kind {
                 DART => axis * (32. + e.seed as f32 * 0.050) + side * (sin(phase) * 7.),
                 BLIMP => axis * ((sqrt(d2) - 95.) * 1.15).clamp(-22., 34.) + side * 16.,
+                ELITE => {
+                    axis * ((sqrt(d2) - 82.) * 1.3).clamp(-40., 92.)
+                        + side * (46. * sin(phase * 0.55))
+                }
                 TANK => axis * 23.,
                 ACE => axis * 65. + side * (sin(phase * 1.65) * 36.),
                 _ => {
@@ -639,14 +733,17 @@ impl Battle {
                 e.delta = delta.unit();
             }
             e.at = e.at + delta * TICK;
-            if matches!(e.kind, BLIMP | TANK | BOSS) && e.freeze == 0 && d2 < sq(190.) {
+            if matches!(e.kind, BLIMP | TANK | BOSS | ELITE)
+                && (e.freeze == 0 || self.long() && (e.kind == BOSS || e.kind == ELITE))
+                && d2 < sq(190.)
+            {
                 e.reload = e.reload.saturating_sub(1);
                 if e.reload == 0 {
                     self.enemy_fire(&mut e);
                 }
             }
             if e.at.len2() < sq(e.radius() + 5.5) && self.shield == 0 {
-                if e.kind != BOSS {
+                if !matches!(e.kind, BOSS | ELITE) {
                     e.hp = 0;
                 }
                 e.at = e.at - axis * 17.;
@@ -685,7 +782,14 @@ impl Battle {
             return;
         }
         self.hp -= 1;
-        self.shield = if self.hard { 68 } else { 101 } + self.build.rank[DASH] as u16 * 21;
+        self.wounds = self.wounds.saturating_add(1);
+        self.shield = if self.long() && self.danger() < 1.7 {
+            130
+        } else if self.hard {
+            68
+        } else {
+            101
+        } + self.build.rank[DASH] as u16 * 21;
         self.flash = 14;
         self.sound(3);
         self.hit_stop(2, 1.9, self.heading * (-1.));
@@ -731,7 +835,16 @@ impl Battle {
         self.hit_stop(2, 2.55, pt(0., 1.));
     }
     pub fn activate(&mut self) {
-        if self.energy >= 100 && self.pulse == 0 {
+        if self.energy >= 100 && self.pulse == 0 && self.nova_lock == 0 {
+            self.nova_lock = if self.long() {
+                if self.hard {
+                    282
+                } else {
+                    191
+                }
+            } else {
+                0
+            };
             self.energy = 0;
             self.nova();
         }
@@ -761,6 +874,11 @@ impl Battle {
         if !e.alive() {
             return;
         }
+        let damage = if e.freeze != 0 && self.build.path[ICE] == 2 && self.build.rank[ICE] >= 6 {
+            damage * 3 / 2
+        } else {
+            damage
+        };
         e.hp -= if crit { damage * 2 } else { damage };
         if e.flash == 0 {
             e.flash = if e.kind == BOSS { 4 } else { 6 };
@@ -770,7 +888,7 @@ impl Battle {
         }
         let at = e.at;
         if crit {
-            self.spark(at, K_CRIT, damage.min(127) as u8 * 2, 23);
+            self.burst(at, K_CRIT, (damage * 2).min(65535) as u16, 23);
             self.sound(12);
         } else {
             self.sound(11);
@@ -789,7 +907,27 @@ impl Battle {
         }
     }
     fn launch(&mut self, at: Pt, dir: Pt, kind: u8, target: usize, dmg: u16, extra: u8) {
-        if let Some(q) = self.shots.iter_mut().find(|q| q.time == 0) {
+        // Dense late volleys may fill the pool. Recycle departing rounds
+        // first and allow a missile to displace an old low-priority shard.
+        let slot = self.shots.iter().position(|q| q.time == 0).or_else(|| {
+            if kind == SCOUT {
+                return None;
+            }
+            self.shots
+                .iter()
+                .position(|q| q.kind != MISSILE && q.at.len2() > sq(196.) && q.at.dot(q.v) > 0.)
+                .or_else(|| {
+                    if kind == MISSILE || kind == REFLECT {
+                        self.shots
+                            .iter()
+                            .position(|q| matches!(q.kind, SCOUT | DRONE | PETAL) && q.time < 46)
+                    } else {
+                        None
+                    }
+                })
+        });
+        if let Some(slot) = slot {
+            let q = &mut self.shots[slot];
             *q = Round {
                 at,
                 v: dir,
@@ -803,154 +941,14 @@ impl Battle {
             self.launch_count = self.launch_count.saturating_add(1)
         }
     }
-    fn chain(&mut self, rank: u8) {
-        let mut start = O;
-        let mut except = [NONE; 10];
-        for j in 0..[0, 3, 5, 10][rank as usize] {
-            if j == 5 {
-                start = O;
-            }
-            let Some(i) = self.target(start, &except, if j == 0 || j == 5 { 235. } else { 115. })
-            else {
-                break;
-            };
-            let end = self.enemies[i].at;
-            self.lightning(start, end, rank);
-            self.damage(i, ((12. + 5. * rank as f32) * self.power()) as i32);
-            except[j] = i as u8;
-            start = end;
-        }
-    }
-    fn fire(&mut self, id: usize, rank: u8, t: usize) {
-        let mult = self.power();
-        let dir = self.enemies[t].at.unit();
-        if id == GUN || id == ROCKET {
-            self.recoil = dir * if id == ROCKET { -2.6 } else { -1.7 };
-            self.spark(dir * 12., K_HIT, if id == ROCKET { 10 } else { 7 }, 5);
-        }
-        let level = rank as usize;
-        let repeat = if self.build.rank[ECHO] > 0 && self.fired[id] % 2 == 1 {
-            2
-        } else {
-            1
-        };
-        self.fired[id] = self.fired[id].wrapping_add(1);
-        for k in 0..repeat {
-            let twin = if k > 0 { 0.098 } else { 0. };
-            match id {
-                GUN => {
-                    let amount = [0, 2, 3, 5][level] + if self.frenzy > 0 { 2 } else { 0 };
-                    let angle = if rank == 3 { 0.13 } else { 0.079 };
-                    for j in 0..amount {
-                        let n = j as f32 - (amount - 1) as f32 * 0.5;
-                        let off = if rank == 1 { 4.6 } else { 3.2 };
-                        let d = if rank == 1 {
-                            dir.rot(-n * 0.044 + twin)
-                        } else {
-                            dir.rot(n * angle + twin)
-                        };
-                        self.launch(
-                            dir * 7. + dir.side() * (n * off),
-                            d,
-                            NORMAL,
-                            t,
-                            ((7. + rank as f32 * 2.) * mult) as u16,
-                            rank - 1,
-                        );
-                    }
-                }
-                ROCKET => {
-                    let mut seen = [NONE; 8];
-                    for j in 0..[0, 2, 3, 6][level] + if self.frenzy > 0 { 2 } else { 0 } {
-                        let i = self.target(O, &seen, 251.).unwrap_or(t);
-                        let s = if j % 2 == 0 { 1. } else { -1. };
-                        let d = self.enemies[i].at.unit();
-                        self.launch(
-                            d.side() * (s * 10.),
-                            d.rot(s * (0.69 + 0.115 * j as f32 + twin)),
-                            MISSILE,
-                            i,
-                            ((19. + rank as f32 * 9.) * mult) as u16,
-                            rank,
-                        );
-                        seen[j] = i as u8;
-                    }
-                }
-                ARC => {
-                    self.chain(if self.frenzy > 0 { 3 } else { rank });
-                    if self.build.linked(1) && k == 0 {
-                        // One pair of spinning blades sends two independent arcs.
-                        let start = self.fired[ARC] as usize % self.blade_count();
-                        for index in [start, (start + 2) % self.blade_count()] {
-                            let at = self.blade(index);
-                            if let Some(q) = self.target(at, &[], 111.) {
-                                self.linked_hits[1] = self.linked_hits[1].saturating_add(1);
-                                self.lightning(at, self.enemies[q].at, 5);
-                                self.damage(q, (17. * mult) as i32);
-                            }
-                        }
-                    }
-                }
-                WING => {
-                    for j in 0..self.drones() {
-                        let pos = self.satellite(j);
-                        let i = self.target(pos, &[], 230.).unwrap_or(t);
-                        let v = (self.enemies[i].at - pos).unit().rot(twin);
-                        self.launch(
-                            pos,
-                            v,
-                            SCOUT,
-                            i,
-                            ((7. + rank as f32 * 3.) * mult) as u16,
-                            (rank == 3) as u8,
-                        );
-                    }
-                }
-                ICE => {
-                    let radius = if rank == 3 { 165 } else { 68 + rank * 21 };
-                    self.spark(O, K_FROST, radius, 40);
-                    for e in &mut self.enemies {
-                        if e.alive() && e.at.len2() < sq(radius as f32) {
-                            e.freeze = if e.kind == BOSS { 20 } else { 40 + rank * 17 };
-                            e.hp -= ((6. + rank as f32 * 9.) * mult) as i32;
-                        }
-                    }
-                    if rank == 3 {
-                        self.clear_pellets(radius as f32)
-                    }
-                    if self.build.linked(2) && k == 0 {
-                        // Drone-centered frost blooms reach beyond the main ring.
-                        for j in 0..self.drones() {
-                            let pos = self.satellite(j);
-                            let to = self
-                                .target(pos, &[], 199.)
-                                .map(|q| self.enemies[q].at)
-                                .unwrap_or_else(|| pos * 3.);
-                            self.lightning(pos, to, 2);
-                            self.spark(to, K_FROST, 52, 29);
-                            self.clear_cluster(to, 52.);
-                            for e in &mut self.enemies {
-                                if e.alive() && (e.at - to).len2() <= sq(52.) {
-                                    e.hp -= (21. * mult) as i32;
-                                    e.freeze = e.freeze.max(if e.kind == BOSS { 9 } else { 75 });
-                                }
-                            }
-                            self.linked_hits[2] = self.linked_hits[2].saturating_add(1);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        self.sound(if id == ROCKET {
-            1
-        } else if id == ARC {
-            2
-        } else {
-            0
-        });
-    }
     fn loop_weapons(&mut self, motion: Pt) {
+        if self.echo_ice != 0 {
+            self.echo_ice -= 1;
+            if self.echo_ice == 0 {
+                self.freeze_at(O, 158, 65, (36. * self.power()) as i32);
+                self.sound(2);
+            }
+        }
         let mut nearest = None;
         for id in [GUN, ROCKET, ARC, WING, ICE] {
             let rank = self.build.rank[id];
@@ -977,30 +975,26 @@ impl Battle {
                 GUN => 9.,
                 ROCKET => 42.,
                 ARC => 19.,
-                WING => 26. - 4. * rank as f32,
-                _ => 180. - 28. * rank as f32,
+                WING => 26. - 4. * rank.min(3) as f32,
+                ICE if self.build.path[ICE] == 2 => 67.,
+                _ => 180. - 28. * rank.min(3) as f32,
             };
             self.cd[id] = round(base / rate).max(5) as u16;
             self.fire(id, rank, target);
         }
-        let blades = self.build.rank[BLADE];
-        if blades > 0 {
-            for j in 0..self.blade_count() {
-                let at = self.blade(j);
-                for i in 0..FOES {
-                    let e = self.enemies[i];
-                    if e.alive() && e.blade_lock == 0 && (e.at - at).len2() < sq(e.radius() + 12.) {
-                        self.damage(i, ((16. + blades as f32 * 9.) * self.power()) as i32);
-                        self.enemies[i].blade_lock = 9;
-                        self.spark(e.at, K_HIT, 7, 8);
-                    }
-                }
-                if blades == 3 {
-                    for q in &mut self.enemy_shots {
-                        if q.ttl > 0 && (q.at - at).len2() < sq(12.) {
-                            q.ttl = 0
+        if self.build.rank[BLADE] != 0 {
+            self.spin_blades();
+            if self.relays[BLADE].wait == 0 && self.build.rank[BLADE] >= 2 {
+                if let Some(i) = self.target(O, &[], 244.) {
+                    let d = self.enemies[i].at.unit();
+                    let mut source = self.blade(0);
+                    for k in 1..self.blade_count() {
+                        let at = self.blade(k);
+                        if at.dot(d) > source.dot(d) {
+                            source = at;
                         }
                     }
+                    self.relay(BLADE, source);
                 }
             }
         }
@@ -1012,17 +1006,41 @@ impl Battle {
             q.time -= 1;
             q.at = q.at - motion;
             let missile = q.kind == MISSILE;
-            if missile && !self.enemies[q.target as usize].alive() {
-                q.target = self.target(q.at, &[], 255.).unwrap_or(q.target as usize) as u8;
+            let homing = missile
+                || q.kind == REFLECT
+                || (q.kind == NORMAL && self.build.path[GUN] == 2 && self.build.rank[GUN] >= 5)
+                || (q.kind == DRONE && self.build.path[WING] == 1 && self.build.rank[WING] >= 6);
+            let hunter = missile && self.build.path[ROCKET] == 2 && self.build.rank[ROCKET] >= 5;
+            if homing && !self.enemies[q.target as usize].alive() {
+                q.target = self
+                    .target(q.at, &[q.last], 255.)
+                    .unwrap_or(q.target as usize) as u8;
             }
-            if missile
-                || (q.extra == 0 && q.last == NONE && self.enemies[q.target as usize].alive())
+            if (homing || q.extra == 0 && q.last == NONE)
+                && self.enemies[q.target as usize].alive()
+                && q.target != q.last
             {
                 let dest = (self.enemies[q.target as usize].at - q.at).unit();
-                let turn = if missile { 0.26 } else { 0.073 };
+                let turn = if hunter {
+                    0.4
+                } else if missile {
+                    0.26
+                } else if homing {
+                    0.16
+                } else {
+                    0.073
+                };
                 q.v = (q.v * (1. - turn) + dest * turn).unit();
             }
-            q.at = q.at + q.v * if missile { 4.0 } else { 6.1 };
+            q.at = q.at
+                + q.v
+                    * if hunter {
+                        5.7
+                    } else if missile {
+                        4.0
+                    } else {
+                        6.1
+                    };
             if q.at.len2() > sq(352.) {
                 q.time = 0;
             }
@@ -1033,32 +1051,26 @@ impl Battle {
                     continue;
                 }
                 if missile {
-                    let r = 26 + q.extra * 8;
-                    let crit = self.hit_count % 10 == 9;
-                    self.hit_count = self.hit_count.saturating_add(1);
-                    let damage = if crit {
-                        q.damage as i32 * 2
-                    } else {
-                        q.damage as i32
-                    };
-                    self.blast(q.at, r as f32, damage);
-                    if self.build.linked(0) {
-                        // Split only missiles, so the fragments cannot recurse.
-                        let a = (k % 9) as f32 * 0.28;
-                        for n in 0..4 {
-                            let v = circle(a + n as f32 * PI * 0.5);
-                            self.launch(q.at, v, SCOUT, i, (damage / 3).max(4) as u16, 1);
-                        }
-                        self.linked_hits[0] = self.linked_hits[0].saturating_add(1);
-                    }
-                    if crit {
-                        self.spark(q.at, K_CRIT, damage.min(255) as u8, 23);
-                        self.sound(12);
-                    }
-                    self.spark(q.at, K_BIG, r, 20);
+                    self.detonate(&q, i);
+                    self.relay(ROCKET, q.at);
                     q.time = 0;
                 } else {
-                    self.damage(i, q.damage as i32);
+                    let boost = e.armored()
+                        && ((q.kind == NORMAL && self.build.path[GUN] == 2)
+                            || (q.kind == DRONE
+                                && self.build.path[WING] == 2
+                                && self.build.rank[WING] >= 6));
+                    let dmg = q.damage as i32;
+                    self.damage(i, if boost { dmg * 8 / 5 } else { dmg });
+                    if q.kind == NORMAL {
+                        self.relay(GUN, q.at);
+                    }
+                    if q.kind == NORMAL && self.build.finish[GUN] == 2 {
+                        self.blast(q.at, 20., dmg / 2);
+                        if k % 3 == 0 {
+                            self.spark(q.at, K_BIG, 18, 12);
+                        }
+                    }
                     if q.extra == 0 {
                         q.time = 0;
                     } else {
@@ -1109,8 +1121,14 @@ impl Battle {
         }
         self.loot_count = self.loot_count.saturating_add(1);
         self.xp = self.xp.saturating_add(g.value);
-        if g.kind == REPAIR_ORB {
-            self.hp = (self.hp + 2).min(self.max_hp);
+        if g.kind == REPAIR_ORB && self.hp > 0 {
+            self.hp = (self.hp
+                + if self.long() && self.hard && self.danger() > 5. {
+                    1
+                } else {
+                    2
+                })
+            .min(self.max_hp);
             self.spark(O, K_HEAL, 26, 24);
             self.sound(4);
         } else if g.kind == MAGNET_ORB {
@@ -1161,6 +1179,7 @@ impl Battle {
             killed += 1;
             let boss = e.kind == BOSS;
             let value = match e.kind {
+                ELITE => 9,
                 BOSS => 7,
                 TANK => 3,
                 BLIMP => 2,
@@ -1169,7 +1188,14 @@ impl Battle {
             self.combo = self.combo.saturating_add(1);
             self.high = self.high.max(self.combo);
             self.chain = 151;
-            let inc = if boss {
+            let inc = if e.kind == ELITE {
+                self.elites = self.elites.saturating_add(1);
+                self.spark(e.at, K_LIGHT, 56, 28);
+                self.hit_stop(2, 2.1, e.at.unit());
+                self.sound(10);
+                self.energy = 100;
+                1250
+            } else if boss {
                 3000
             } else {
                 (20 + self.combo.min(80) as u32) * value
@@ -1180,9 +1206,23 @@ impl Battle {
             let luck = self.next() % 100;
             let kind = if self.hp < self.max_hp
                 && (if self.hard {
-                    self.kills % 177 == 0
+                    self.kills
+                        % (if self.long() {
+                            if self.area == 0 {
+                                190
+                            } else {
+                                360 + self.threat() * 85
+                            }
+                        } else {
+                            177
+                        })
+                        == 0
                 } else {
-                    luck < 4 || self.kills % 43 == 0
+                    if self.long() {
+                        self.kills % (125 + self.threat() * 28) == 0
+                    } else {
+                        luck < 4 || self.kills % 43 == 0
+                    }
                 }) {
                 REPAIR_ORB
             } else if luck == 8 || self.kills % 37 == 0 {
@@ -1192,7 +1232,7 @@ impl Battle {
             } else {
                 GOLD_ORB
             };
-            if self.kills % 3 == 1 || kind != GOLD_ORB || boss || e.kind == TANK {
+            if self.kills % 3 == 1 || kind != GOLD_ORB || boss || matches!(e.kind, TANK | ELITE) {
                 self.drop_gem(e.at, kind, value as u16);
             }
             self.spark(
@@ -1207,6 +1247,10 @@ impl Battle {
                 },
                 if boss { 48 } else { 20 },
             );
+            if e.freeze > 0 && self.build.path[ICE] == 1 && self.build.rank[ICE] >= 6 {
+                self.blast(e.at, 33., (32. * self.power()) as i32);
+                self.spark(e.at, K_FROST, 32, 14);
+            }
             if self.build.rank[BLOOM] > 0 {
                 let rank = self.build.rank[BLOOM];
                 self.blast(
@@ -1232,7 +1276,16 @@ impl Battle {
                 self.bosses += 1;
                 self.boss_slot = NONE;
                 self.energy = 100;
-                self.heal(3);
+                if self.hp > 0 {
+                    self.heal(if self.long() && self.hard { 2 } else { 3 });
+                }
+                if self.long() {
+                    self.build.rerolls = (self.build.rerolls + 1).min(5);
+                    self.strike = Strike::default();
+                    self.next_strike = 9 * 60;
+                    self.echo_ice = 0;
+                    self.nova_lock = 0;
+                }
                 self.shield = self.shield.max(155);
                 self.vacuum = 132;
                 self.clear_pellets(500.);
@@ -1258,7 +1311,7 @@ impl Battle {
                 }
                 self.sound(8);
                 self.hit_stop(4, 3.6, (O - e.at).unit());
-                if self.bosses == ROUNDS {
+                if self.bosses == self.legs() {
                     self.finish = 80;
                 } else {
                     self.area += 1;
@@ -1300,9 +1353,20 @@ impl Battle {
         for (i, &v) in self.build.cards.iter().enumerate() {
             let id = v as usize;
             let rank = self.build.next_rank(id);
-            let priority = if self.build.catalyst(id) {
+            let priority = if self.build.rare && (BASE..LIMIT).contains(&id) {
+                match id {
+                    PHOENIX if self.hard && self.hp < 3 => 138,
+                    CLONE | STORM => 133,
+                    ECHO => 130,
+                    _ => 125,
+                }
+            } else if self.long() && id == ARMOR && self.hard && self.hp <= 3 {
+                115
+            } else if id < WEAPONS && (rank == 4 || rank == 7) {
+                106
+            } else if self.build.catalyst(id) {
                 104
-            } else if id < 6 && rank == 3 {
+            } else if id < WEAPONS && rank == 3 {
                 101
             } else if id == PHOENIX && self.hard && self.hp < 3 {
                 100
@@ -1311,8 +1375,8 @@ impl Battle {
             } else if id == ARC || id == ROCKET || id == GUN {
                 83
             } else if id == FURY {
-                72
-            } else if id < 6 {
+                58
+            } else if id < WEAPONS {
                 68
             } else if id == ARMOR && self.hp < 3 {
                 94
@@ -1331,6 +1395,17 @@ impl Battle {
     pub fn draft(&mut self, rare: bool) {
         self.build.offer(&mut self.draft_rng, rare, false);
         self.build.cursor = self.recommend();
+        if !self.build.rare {
+            if let Some(weapon) = self.priority_weapon() {
+                let cards = &mut self.build.cards;
+                if let Some(i) = cards.iter().position(|&v| v == weapon as u8) {
+                    cards.swap(0, i);
+                } else {
+                    cards[0] = weapon as u8;
+                }
+                self.build.cursor = 0;
+            }
+        }
         self.sound(9);
     }
     pub fn reroll(&mut self) {
@@ -1339,10 +1414,37 @@ impl Battle {
             self.build.cursor = self.recommend();
         }
     }
-    pub fn choose(&mut self, index: usize) {
-        let id = self.build.cards[index] as usize;
+    /// A fork belongs to this upgrade. Returning to the three offers is free.
+    pub fn choose(&mut self, index: usize) -> bool {
+        let pending = self.build.pending_id();
+        let id = pending.unwrap_or(self.build.cards[index] as usize);
+        let step = self.build.next_rank(id);
+        if matches!(step, 4 | 7) {
+            let plan = self.build.preferred_fork(id, self.plans[id]);
+            let decision = if pending.is_some() {
+                if index > 1 {
+                    return false;
+                }
+                index
+            } else if self.auto {
+                plan.unwrap_or_else(|| {
+                    (hash(self.draft_rng ^ (id as u32 * 71) ^ step as u32) & 1) as usize
+                })
+            } else {
+                self.build.pending = index as u8 + 1;
+                self.build.cursor = plan.unwrap_or(0);
+                self.sound(9);
+                return false;
+            };
+            if step == 4 {
+                self.build.path[id] = decision as u8 + 1;
+            } else {
+                self.build.finish[id] = (self.build.path[id] - 1) * 2 + decision as u8 + 1;
+            }
+        }
+        self.build.pending = 0;
         if self.build.catalyst(id) {
-            self.sync = (id / 2) as u8;
+            self.sync = id as u8;
             self.sync_time = 119;
             self.energy = 100;
             self.hit_stop(2, 1.5, pt(0., 1.));
@@ -1370,17 +1472,23 @@ impl Battle {
                 self.shield = 120;
             }
             FURY => {
-                self.build.bonus = self.build.bonus.saturating_add(1);
+                self.build.bonus = self.build.bonus.saturating_add(1).min(60);
             }
             _ => {}
         }
-        if id < 6 {
+        if id < WEAPONS {
             self.cd[id] = 0
         }
-        self.level_wait = if self.auto { 255 } else { 360 };
+        self.level_wait = if self.long() {
+            (300 + self.build.level.min(24) * 20).max(330)
+        } else if self.auto {
+            255
+        } else {
+            360
+        };
         self.shield = self.shield.max(63);
         self.item = id as u8;
-        let awake = id < 6 && self.build.rank[id] == 3;
+        let awake = id < WEAPONS && matches!(self.build.rank[id], 3 | 4 | 7);
         self.message(if awake { K_AWAKEN } else { K_LEVEL }, 88);
         self.spark(O, if awake { K_LIGHT } else { K_LOOT }, 46, 24);
         if awake {
@@ -1388,9 +1496,10 @@ impl Battle {
             self.energy = 100;
         }
         self.sound(10);
+        true
     }
     pub fn after_clear(&mut self) {
-        self.area = ROUNDS;
+        self.area = self.legs();
         self.wave = 0;
         self.fog = 80;
         self.boss_loot = true;
@@ -1400,7 +1509,7 @@ impl Battle {
         self.spawn = 35;
     }
     fn settle(&mut self) -> u8 {
-        let slot = self.hard as usize;
+        let slot = self.score_slot();
         self.best[slot] = self.best[slot].max(self.score);
         if self.hp == 0 {
             return LOST;
@@ -1409,7 +1518,7 @@ impl Battle {
             self.finish -= 1;
             return if self.finish == 0 { CLEAR } else { PLAY };
         }
-        let need = self.build.need();
+        let need = self.need();
         if self.fog > 0 || self.boss_soon || self.boss() || self.stop != 0 {
             return PLAY;
         }
@@ -1419,7 +1528,7 @@ impl Battle {
         } else if self.level_wait == 0 && self.xp >= need {
             self.xp -= need;
             self.build.level = self.build.level.saturating_add(1);
-            self.draft(self.build.level % 5 == 0);
+            self.draft(self.build.level % if self.long() { 8 } else { 5 } == 0);
         } else {
             return PLAY;
         }
@@ -1436,7 +1545,13 @@ impl Battle {
             return PLAY;
         }
         self.delay = self.delay.saturating_sub(1);
+        self.nova_lock = self.nova_lock.saturating_sub(1);
         self.sync_time = self.sync_time.saturating_sub(1);
+        self.feedback = self.feedback.saturating_sub(1);
+        self.evaded = self.evaded.saturating_sub(1);
+        for t in &mut self.relays {
+            t.wait = t.wait.saturating_sub(1);
+        }
         self.frenzy = self.frenzy.saturating_sub(1);
         self.ticker = self.ticker.saturating_sub(1);
         self.recoil = self.recoil * 0.61;
@@ -1460,7 +1575,10 @@ impl Battle {
         if self.ticks % 40 == 0 {
             self.energy = (self.energy + 1).min(100)
         }
-        if !self.hard && self.ticks % 720 == 0 && self.hp < self.max_hp {
+        if !self.hard
+            && self.ticks % (if self.long() { 1350 } else { 720 }) == 0
+            && self.hp < self.max_hp
+        {
             self.heal(1);
             self.spark(O, K_HEAL, 20, 25);
         }
@@ -1488,6 +1606,9 @@ impl Battle {
                 0
             };
             self.advance_enemies(shift);
+            if self.long() {
+                self.strikes(shift);
+            }
             if input.key(BOOST)
                 || (self.auto
                     && (self.boss()
@@ -1503,8 +1624,8 @@ impl Battle {
             self.loop_weapons(shift);
             if self.boss() {
                 if !self.hard
-                    && self.wave >= ROUND_TIME + 420
-                    && (self.wave - ROUND_TIME - 420) % 90 == 0
+                    && self.wave >= self.support()
+                    && (self.wave - self.support()) % 90 == 0
                 {
                     // Rescue airstrike for defensive builds. Thriving builds
                     // normally finish the encounter before this point.
@@ -1519,13 +1640,18 @@ impl Battle {
                     self.energy = 100;
                     self.shield = self.shield.max(42);
                 }
+                let min_frames = if self.long() {
+                    375 + 44 * self.threat() + 180 * self.final_area() as u32
+                } else {
+                    240
+                };
                 let foe = &mut self.enemies[self.boss_slot as usize];
                 // Spread burst damage over a short interval. Every point is
                 // credited, including a full-screen blast at first contact.
                 self.salvo = self
                     .salvo
                     .saturating_add((boss_before - foe.hp).max(0) as u32);
-                let limit = ((self.boss_hp as u32 + 239) / 240).max(1);
+                let limit = ((self.boss_hp as u32 + min_frames - 1) / min_frames).max(1);
                 let apply = self.salvo.min(limit);
                 foe.hp = boss_before - apply as i32;
                 self.salvo -= apply;

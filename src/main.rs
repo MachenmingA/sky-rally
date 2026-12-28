@@ -12,6 +12,7 @@ mod battle_ui;
 mod coast;
 mod color;
 mod draw;
+mod evolution;
 mod flight;
 mod hud;
 mod island;

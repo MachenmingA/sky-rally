@@ -11,12 +11,18 @@ pub fn shades(g: &mut Canvas, theme: usize) {
     if g.theme == theme + 3 {
         return;
     }
-    palette(&mut g.bmp.pal, theme);
+    palette(&mut g.bmp.pal, theme % 3);
     g.theme = theme + 3;
     let p = &mut g.bmp.pal;
     let (a, b, c, d) = match theme {
         1 => (0x372451, 0x75466d, 0xad5977, 0xffaa70),
         2 => (0x06142f, 0x102455, 0x154178, 0x468fc9),
+        3 => (0x052c43, 0x07605e, 0x148171, 0x78c9a4),
+        4 => (0x451e3d, 0x72364d, 0xad563a, 0xffb761),
+        5 => (0x100e36, 0x292765, 0x503987, 0x866cc1),
+        6 => (0x123053, 0x1a546e, 0x2e8297, 0x98cfdf),
+        7 => (0x341645, 0x54285d, 0x973c6a, 0xff9150),
+        8 => (0x0a092b, 0x181744, 0x293671, 0x8756b8),
         _ => (0x063552, 0x095976, 0x128698, 0x56c4b2),
     };
     for (k, colors) in [
@@ -185,7 +191,7 @@ fn boat(g: &mut Canvas, x: i32, y: i32) {
     );
 }
 pub fn sea(g: &mut Canvas, b: &Battle) {
-    let theme = b.phase();
+    let theme = if b.long() { b.region() } else { b.phase() };
     shades(g, theme);
     let t = b.time();
     let offset = b.sky - b.screen * 1.19;

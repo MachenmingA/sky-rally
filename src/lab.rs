@@ -189,6 +189,7 @@ pub extern "C" fn combat_start(seed: u32, primary: usize, hard: i32, auto: i32, 
     clear_all();
     let f = game();
     f.classic = false;
+    f.combat.route = battle::QUICK;
     f.combat.hard = hard != 0;
     f.combat.auto = auto != 0;
     f.combat.loadout = primary % 3;
@@ -220,8 +221,13 @@ pub extern "C" fn drag(mx: i32, my: i32, n: u32) {
 pub extern "C" fn test_card(id: usize) {
     let b = &mut game().combat;
     if id < arsenal::CARD_COUNT {
+        if id < arsenal::LIMIT && b.build.rank[id] >= arsenal::cap(id) {
+            return;
+        }
         b.build.cards[0] = id as u8;
-        b.choose(0);
+        if !b.choose(0) {
+            b.choose(0);
+        }
     }
 }
 #[no_mangle]
@@ -295,7 +301,7 @@ pub extern "C" fn battle_state(out: *mut u32) {
         b.high as u32,
         b.build.level as u32,
         b.xp as u32,
-        b.build.need() as u32,
+        b.need() as u32,
         b.build.cursor as u32,
         b.build.cards[0] as u32,
         b.build.cards[1] as u32,
@@ -336,10 +342,67 @@ pub extern "C" fn battle_state(out: *mut u32) {
     }
 }
 #[no_mangle]
-pub extern "C" fn linked_count(idx: usize) -> u32 {
-    game().combat.linked_hits[idx % 3]
+pub extern "C" fn voyage_state(out: *mut u32) {
+    let f = game();
+    let b = &f.combat;
+    let data = [
+        b.route as u32,
+        b.legs(),
+        b.duration(),
+        b.threat(),
+        b.event() as u32,
+        b.elites as u32,
+        b.wounds as u32,
+        b.barrages as u32,
+        b.dodges as u32,
+        b.strike.timer as u32,
+        b.strike.layout as u32,
+        b.strike.dangerous() as u32,
+        b.nova_lock as u32,
+        b.build.pending as u32,
+        f.page as u32,
+        b.enemy_shots.iter().filter(|p| p.ttl > 0).count() as u32,
+        b.enemies
+            .iter()
+            .filter(|p| p.alive() && p.kind == battle::ELITE)
+            .count() as u32,
+        f.ticks,
+        b.enemies
+            .get(b.boss_slot as usize)
+            .map(|e| e.hp.max(0) as u32)
+            .unwrap_or(0),
+        b.best[b.score_slot()],
+    ];
+    unsafe {
+        copy_nonoverlapping(data.as_ptr(), out, data.len());
+        for i in 0..6 {
+            *out.add(data.len() + i) = b.build.path[i] as u32;
+            *out.add(data.len() + 6 + i) = b.build.finish[i] as u32;
+        }
+    }
 }
 #[no_mangle]
-pub extern "C" fn linked_active(idx: usize) -> i32 {
-    game().combat.build.linked(idx % 3) as i32
+pub extern "C" fn plan_for(id: usize) -> u8 {
+    game().combat.plans[id % arsenal::WEAPONS]
+}
+#[no_mangle]
+pub extern "C" fn pending_card(id: usize) {
+    let f = game();
+    f.combat.build.cards[0] = id.min(arsenal::CARD_COUNT - 1) as u8;
+    f.combat.build.cursor = 0;
+    f.combat.build.pending = 0;
+    f.suspended = true;
+    f.mode = arsenal::CHOICE;
+}
+#[no_mangle]
+pub extern "C" fn linked_count(src: usize, dest: usize) -> u32 {
+    game().combat.relay_events[src % arsenal::WEAPONS][dest % arsenal::WEAPONS]
+}
+#[no_mangle]
+pub extern "C" fn next_partner(src: usize) -> i32 {
+    game()
+        .combat
+        .partner(src % arsenal::WEAPONS)
+        .map(|v| v as i32)
+        .unwrap_or(-1)
 }

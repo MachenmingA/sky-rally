@@ -42,8 +42,7 @@ pub const ULT_NAMES: [&str; 6] = [
     "蜂鸟编队",
     "绝对零度",
 ];
-pub const LINKS: [&str; 3] = ["爆裂齐射", "雷刃风暴", "冰霜机群"];
-pub const LINK_COLORS: [Ink; 3] = [GOLD, VIOLET, CYAN];
+pub const WEAPONS: usize = 6;
 pub const SHORT: [&str; 6] = ["机炮", "导弹", "电弧", "飞刃", "僚机", "寒冰"];
 pub const NAMES: [&str; CARD_COUNT] = [
     "双翼机炮",
@@ -72,8 +71,8 @@ pub const SIGNS: [&str; 3] = ["高速连射 / 贯穿", "追踪轰炸 / 范围", 
 pub const BOSSES: [&str; 3] = ["铁翼巡洋舰", "双生轰炸机", "风暴之眼"];
 pub const ZONES: [&str; 3] = ["碧潮海域", "赤霞浅湾", "极夜群岛"];
 pub fn cap(id: usize) -> u8 {
-    if id < 6 {
-        3
+    if id < WEAPONS {
+        7
     } else if id < BASE {
         2
     } else {
@@ -81,7 +80,7 @@ pub fn cap(id: usize) -> u8 {
     }
 }
 pub fn label(id: usize, rank: u8) -> &'static str {
-    if id < 6 && rank >= 3 {
+    if id < WEAPONS && rank >= 3 {
         ULT_NAMES[id]
     } else {
         NAMES[id]
@@ -138,6 +137,10 @@ pub fn effect(id: usize, rank: u8) -> (&'static str, &'static str) {
 #[derive(Clone, Copy, Default)]
 pub struct Build {
     pub rank: [u8; LIMIT],
+    pub path: [u8; WEAPONS],
+    pub finish: [u8; WEAPONS],
+    // One plus the original offer slot while a two-way decision is open.
+    pub pending: u8,
     pub cards: [u8; 3],
     pub cursor: usize,
     pub rerolls: u8,
@@ -180,6 +183,7 @@ impl Build {
     /// player can actually finish an evolution. A reroll prefers unseen cards.
     pub fn offer(&mut self, seed: &mut u32, rare: bool, reroll: bool) {
         self.cursor = 0;
+        self.pending = 0;
         self.rare = rare && self.available(true) != 0;
         let mut pool = self.available(self.rare);
         let mut unseen = pool;
@@ -189,8 +193,9 @@ impl Build {
             }
             self.rerolls -= 1;
         }
-        let mut active = 0;
-        for i in 0..6 {
+        let mut active = 0u32;
+        let weapon_mask = (1u32 << WEAPONS) - 1;
+        for i in 0..WEAPONS {
             if self.rank[i] != 0 {
                 active |= 1 << i
             }
@@ -198,14 +203,23 @@ impl Build {
         let mut fallback = (1 << PATCH) | (1 << FURY) | (1 << RELOAD);
         for slot in 0..3 {
             let mut valid = if unseen != 0 { unseen } else { pool };
+            if valid == 0 && self.rare {
+                // Fill an incomplete rare offer from legal regular upgrades
+                // before falling back to consumables. Exclude earlier picks.
+                valid = self.available(false);
+                for &prior in &self.cards[..slot] {
+                    valid &= !(1 << prior);
+                }
+            }
             if valid == 0 {
-                valid = fallback
+                valid = fallback;
             }
             if !self.rare {
                 let want = match slot {
                     0 => active,
-                    1 => 0x3f & !active,
-                    _ => 0xfc0,
+                    1 if active.count_ones() < 3 || (*seed & 3) == 0 => weapon_mask & !active,
+                    1 => active,
+                    _ => ((1u32 << BASE) - 1) & !weapon_mask,
                 };
                 if valid & want != 0 {
                     valid &= want;
@@ -225,11 +239,5 @@ impl Build {
     }
     pub fn count(&self) -> usize {
         self.rank.iter().filter(|&&k| k > 0).count()
-    }
-    pub fn linked(&self, pair: usize) -> bool {
-        self.rank[pair * 2] >= 2 && self.rank[pair * 2 + 1] >= 2
-    }
-    pub fn catalyst(&self, id: usize) -> bool {
-        id < 6 && self.rank[id] == 1 && self.rank[id ^ 1] >= 2
     }
 }

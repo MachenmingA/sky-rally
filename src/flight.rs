@@ -4,7 +4,8 @@ use crate::draw::Camera;
 use crate::math::*;
 use crate::{
     arsenal::*,
-    battle::{Battle, BOT},
+    battle::{Battle, BOT, PAIRING, PARTNERS, SOURCE},
+    evolution::{ATLAS, BOOK},
 };
 pub const DT: f32 = 1. / 120.;
 pub const MENU: u8 = 0;
@@ -115,6 +116,7 @@ pub struct Flight {
     pub step: u64,
     pub mode: u8,
     pub before: u8,
+    pub page: usize,
     pub course: usize,
     pub seed: u32,
     pub x: f32,
@@ -404,7 +406,7 @@ impl Flight {
         }
     }
     pub fn tick(&mut self, input: &Input) {
-        if matches!(self.mode, PAUSED | GUIDE) {
+        if matches!(self.mode, PAUSED | GUIDE | ATLAS | PAIRING) {
             return;
         }
         self.step = self.step.wrapping_add(1);
@@ -490,6 +492,83 @@ impl Flight {
         self.suspended = false;
     }
     fn combat_action(&mut self, k: u32) {
+        if self.mode == PAIRING {
+            if k & SOURCE != 0 {
+                self.page = (k & !SOURCE) as usize % WEAPONS;
+            } else if k & (BACK | PARTNERS | ACCEPT | PAUSE | BOOST) != 0 {
+                self.mode = self.before;
+            } else if k == BOOK {
+                self.mode = ATLAS;
+            } else if k == LEFT || k == UP {
+                self.page = (self.page + WEAPONS - 1) % WEAPONS;
+            } else if k == RIGHT || k == DOWN {
+                self.page = (self.page + 1) % WEAPONS;
+            } else if k == RETRY {
+                self.combat.pins = [0; WEAPONS];
+            } else {
+                let src = self.page;
+                let pin = &mut self.combat.pins[src];
+                if k == ROLL {
+                    *pin = 0;
+                } else if let Some(i) = crate::evolution::TRACKS.iter().position(|&v| v == k) {
+                    if i != src {
+                        self.combat.priority = src;
+                        *pin = if *pin == i as u8 + 1 { 0 } else { i as u8 + 1 };
+                    }
+                }
+            }
+            self.mouse_over = 0;
+            return;
+        }
+        if self.mode == ATLAS && k == PARTNERS {
+            self.mode = PAIRING;
+            self.mouse_over = 0;
+            return;
+        }
+        if self.mode == ATLAS {
+            let selected = &mut self.combat.plans[self.page];
+            if k == ROLL || k == RETRY || k & crate::evolution::PLAN != 0 {
+                let pick = if k == ROLL {
+                    (*selected + 1) % 5
+                } else if k == RETRY {
+                    0
+                } else {
+                    (k & 7).min(4) as u8
+                };
+                *selected = if *selected == pick { 0 } else { pick };
+                if *selected != 0 {
+                    self.combat.planned_first = self.page;
+                }
+                self.combat.sound_events |= 1 << 9;
+            } else if k & (BACK | BOOK | ACCEPT | PAUSE | BOOST) != 0 {
+                self.mode = self.before;
+            } else if k == LEFT || k == UP {
+                self.page = (self.page + WEAPONS - 1) % WEAPONS;
+            } else if k == RIGHT || k == DOWN {
+                self.page = (self.page + 1) % WEAPONS;
+            } else if let Some(i) = crate::evolution::TRACKS.iter().position(|&v| v == k) {
+                self.page = i;
+            }
+            self.mouse_over = 0;
+            return;
+        }
+        if k == BOOK || k == PARTNERS {
+            self.before = self.mode;
+            let b = &self.combat;
+            self.page = if self.mode == CHOICE {
+                b.build
+                    .pending_id()
+                    .unwrap_or(b.build.cards[b.build.cursor] as usize)
+            } else {
+                b.loadout
+            };
+            if self.page >= WEAPONS {
+                self.page = b.loadout;
+            }
+            self.mode = if k == BOOK { ATLAS } else { PAIRING };
+            self.mouse_over = 0;
+            return;
+        }
         if k == HOME || k == BACK && matches!(self.mode, PAUSED | LOST | CLEAR) {
             self.mode = MENU;
             self.suspended = false;
@@ -512,7 +591,9 @@ impl Flight {
         }
         match self.mode {
             MENU => {
-                if k == LEVEL || k == UP || k == DOWN {
+                if k == crate::evolution::ROUTE {
+                    b.route = (b.route + 1) % crate::battle::LEGS.len();
+                } else if k == LEVEL || k == UP || k == DOWN {
                     b.hard = !b.hard;
                 } else if k == LEFT {
                     b.loadout = (b.loadout + 2) % 3;
@@ -536,20 +617,26 @@ impl Flight {
             }
             CHOICE => {
                 self.mouse_over = 0;
-                if k == ROLL {
+                let fork = b.build.pending > 0;
+                let count = if fork { 2 } else { 3 };
+                if fork && (k == ROLL || k == BACK) {
+                    b.build.cursor = b.build.pending as usize - 1;
+                    b.build.pending = 0;
+                } else if k == ROLL {
                     b.reroll();
                 } else if k == LEFT || k == UP {
-                    b.build.cursor = (b.build.cursor + 2) % 3
+                    b.build.cursor = (b.build.cursor + count - 1) % count
                 } else if k == RIGHT || k == DOWN {
-                    b.build.cursor = (b.build.cursor + 1) % 3
+                    b.build.cursor = (b.build.cursor + 1) % count
                 } else if k == PAUSE || k == BACK {
                     self.suspended = true;
                     self.mode = PAUSED;
                 } else if k == ACCEPT || k == BOOST || CARDS.contains(&k) {
                     let pick = CARDS.iter().position(|&q| q == k).unwrap_or(b.build.cursor);
-                    b.choose(pick);
-                    self.suspended = false;
-                    self.mode = PLAY;
+                    if b.choose(pick) {
+                        self.suspended = false;
+                        self.mode = PLAY;
+                    }
                 }
             }
             PAUSED => {

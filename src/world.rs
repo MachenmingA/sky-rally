@@ -427,7 +427,11 @@ fn effects(g: &mut Canvas, f: &Flight, anchor: P) {
 }
 
 pub fn draw(g: &mut Canvas, air: &mut Air, f: &Flight) {
-    let menu = f.mode == MENU || (f.mode == GUIDE && f.before == MENU);
+    let menu = f.mode == MENU
+        || (matches!(
+            f.mode,
+            GUIDE | crate::evolution::ATLAS | crate::battle::PAIRING
+        ) && f.before == MENU);
     if !f.classic && !menu {
         crate::arena::draw(g, air, &f.combat);
         return;
