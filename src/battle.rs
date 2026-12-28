@@ -181,6 +181,18 @@ pub struct Bolt {
     pub ttl: u8,
     pub color: u8,
 }
+// One boss at a time. This visual timeline never consumes combat RNG,
+// slot capacity in the shared burst pool, or additional simulation ticks.
+pub const BREAKUP_TIME: u8 = 74;
+pub const CORE_DELAY: u8 = 16;
+#[derive(Clone, Copy, Default)]
+pub struct Wreck {
+    pub at: Pt,
+    pub forward: Pt,
+    pub phase: usize,
+    pub life: u8,
+}
+
 #[derive(Clone, Copy)]
 pub struct Battle {
     pub loadout: usize,
@@ -248,6 +260,7 @@ pub struct Battle {
     pub boss_trail: i32,
     pub boss_loot: bool,
     pub boss_soon: bool,
+    pub wreck: Wreck,
     pub fog: u8,
     pub finish: u8,
     pub rng: u32,
@@ -1305,10 +1318,12 @@ impl Battle {
                         self.drop_gem(smaller.at, GOLD_ORB, 1);
                     }
                 }
-                for j in 0..14 {
-                    let a = circle(j as f32 * 2.399) * ((j + 2) as f32 * 3.6);
-                    self.spark(e.at + a, K_BOOM, 15 + j, 24 + j * 2);
-                }
+                self.wreck = Wreck {
+                    at: e.at,
+                    forward: (O - e.at).unit(),
+                    phase: self.phase(),
+                    life: BREAKUP_TIME,
+                };
                 self.sound(8);
                 self.hit_stop(4, 3.6, (O - e.at).unit());
                 if self.bosses == self.legs() {
@@ -1583,6 +1598,13 @@ impl Battle {
             self.spark(O, K_HEAL, 20, 25);
         }
         let shift = self.steer(input);
+        if self.wreck.life != 0 {
+            self.wreck.life -= 1;
+            self.wreck.at = self.wreck.at - shift;
+            if self.wreck.life == BREAKUP_TIME - CORE_DELAY {
+                self.sound(14);
+            }
+        }
         for s in &mut self.sparks {
             if s.age < s.duration {
                 s.age += 1;

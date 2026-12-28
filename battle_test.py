@@ -217,7 +217,7 @@ def combo_checks(s):
 def soundcheck(s):
     import numpy as np
     a=(C.c_int16*16000)();peaks=[]
-    for flag in [1<<k for k in range(14)]+[16383]:
+    for flag in [1<<k for k in range(15)]+[32767]:
         s.dll.render_fx(a,len(a),flag)
         dat=np.ctypeslib.as_array(a).astype(np.float32)
         assert abs(dat[0])<4 and not dat[-100:].any()
@@ -226,7 +226,7 @@ def soundcheck(s):
     s.go(2,True)
     s.run_for(150)
     assert s.dll.sound_events()&4
-    print('14 tones and simultaneous playback OK, max absolute signed PCM sample',max(peaks))
+    print('15 effects and simultaneous playback OK, max absolute signed PCM sample',max(peaks))
 
 def compare(s,limit=240):
     import numpy as np

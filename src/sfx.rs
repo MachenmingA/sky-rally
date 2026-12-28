@@ -3,7 +3,7 @@
 use crate::math::*;
 pub const RATE: u32 = 24000;
 pub const FRAMES: usize = 360;
-pub const KINDS: usize = 14;
+pub const KINDS: usize = 15;
 const VOICES: usize = 10;
 #[derive(Clone, Copy, Default)]
 struct Voice {
@@ -36,7 +36,8 @@ impl Voice {
             10 => (230, 335., 1350., 0.102, 0.03, 1), // powerup
             11 => (52, 620., 161., 0.080, 0.6, 3),    // kinetic spark
             12 => (147, 160., 46., 0.20, 0.50, 2),    // heavy hit
-            _ => (74, 1090., 1660., 0.022, 0.08, 1),  // pickup
+            13 => (74, 1090., 1660., 0.022, 0.08, 1), // pickup
+            _ => (625, 99., 32., 0.27, 0.64, 2),      // delayed hull collapse
         };
         let var = 1. + signed(seed) * 0.067;
         Self {
@@ -116,7 +117,7 @@ impl Mixer {
                     let mut found = self.next;
                     for j in 0..VOICES {
                         let ix = (self.next + j) % VOICES;
-                        if !matches!(self.voices[ix].id, 5 | 8 | 10) {
+                        if !matches!(self.voices[ix].id, 5 | 8 | 10 | 14) {
                             found = ix;
                             break;
                         }

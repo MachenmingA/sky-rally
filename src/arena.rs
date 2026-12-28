@@ -1,6 +1,18 @@
 //! Isometric combat renderer. World-space offsets are projected to the water
 //! plane. The original triangle mesh is rotated into the same camera frame.
-use crate::{air::Air, battle::*, coast::*, color::*, draw::*, math::*};
+use crate::{
+    air::Air,
+    arsenal::{ARC, BLADE, GUN, ICE, ROCKET, WING},
+    battle::*,
+    coast::*,
+    color::*,
+    draw::*,
+    forge,
+    math::*,
+};
+
+#[path = "breakup.rs"]
+mod breakup;
 
 #[inline]
 fn xy(v: Pt) -> P {
@@ -119,37 +131,81 @@ fn enemy(g: &mut Canvas, e: &Foe, t: f32, b: &Battle) {
     for sign in [-1., 1.] {
         let s = |x: f32, y: f32, z: f32| pt(sign * x, y, z);
         jet(g, s(3., -5., 1.), d, k * thrust, HAZARD + 3, ORANGE);
-        let (a, b, u, v) = (
-            s(0., 7., 0.),
-            s(11., -5., 0.),
-            s(8., -8., 0.),
-            s(0., -5., 0.),
-        );
-        poly(g, a, b, u, v, mat(0));
-        g.tri(
-            a,
-            s(10., -4., 1.),
-            s(3., -3., 3.),
-            mat(if sign > 0. { 4 } else { 5 }),
-        );
-        g.tri(a, s(3., -3., 3.), v, mat(3));
-        g.line(
-            s(2., 5., 1.),
-            s(9., -3., 1.),
-            if e.freeze > 0 { CYAN } else { base + 6 },
-        );
-        g.line(s(10., -4., 1.), s(8., -6., 1.), trim);
-        if heavy || e.kind == BLIMP {
-            poly(
-                g,
-                s(5., 5., 2.),
-                s(8., 4., 1.),
-                s(8., -5., 1.),
-                s(4., -6., 2.),
-                METAL,
-            );
-            g.line(s(6., 4., 2.), s(6., -5., 2.), trim);
-            g.line(s(7., 4., 1.), s(7., -5., 1.), METAL + 4);
+        match e.kind {
+            // Long swept wings and split red tail distinguish fast aces.
+            ACE => {
+                g.tri(s(1., 12., 1.), s(8., -13., 1.), s(2., -7., 0.), mat(1));
+                g.tri(s(2., 7., 1.), s(7., -11., 1.), s(3., -4., 3.), mat(5));
+                g.line(s(2., 4., 2.), s(7., -11., 1.), trim);
+                g.tri(s(4., -6., 2.), s(11., -10., 1.), s(9., -5., 2.), mat(3));
+                g.line(s(5., -8., 1.), s(6., -15., 1.), HAZARD + 5);
+            }
+            // Round beam emitters sit outboard of the fuselage.
+            BLIMP => {
+                let a = s(7., -1., 2.);
+                g.quad(
+                    s(0., 6., 0.),
+                    s(10., 1., 2.),
+                    s(7., -6., 0.),
+                    s(2., -8., 0.),
+                    mat(1),
+                );
+                disk(g, a.offset(0., 1.), 5, INK);
+                disk(g, a, 4, mat(4));
+                disk(g, a, 3, mat(1));
+                disk(g, a, 2, if e.reload < 22 { CORAL } else { trim });
+                disk(g, a.offset(-1., -1.), 1, WHITE);
+                g.line(s(6., 5., 0.), s(9., 6., 0.), mat(6));
+                g.line(s(6., -5., 0.), s(9., -5., 0.), mat(5));
+            }
+            TANK | ELITE => {
+                let a = s(1., 8., 0.);
+                let wing = s(10., 4., 2.);
+                let tail = s(9., -7., 0.);
+                g.quad(a, wing, tail, s(0., -7., 1.), INK);
+                g.quad(
+                    s(2., 7., 1.),
+                    s(9., 3., 3.),
+                    s(8., -6., 1.),
+                    s(2., -5., 2.),
+                    mat(3),
+                );
+                g.tri(a, s(9., 3., 3.), s(3., 1., 5.), mat(5));
+                g.line(s(2., 6., 1.), s(8., 3., 3.), trim);
+                g.line(s(3., 1., 4.), s(7., -5., 1.), mat(1));
+                g.quad(
+                    s(6., 7., 2.),
+                    s(8., 7., 2.),
+                    s(9., -6., 1.),
+                    s(5., -6., 1.),
+                    mat(1),
+                );
+                g.line(s(6., 7., 2.), s(6., -5., 1.), mat(6));
+                for n in 0..3 {
+                    let k = n as f32 * 2.;
+                    g.line(s(7., k - 5., 2.), s(8., k - 5., 2.), trim);
+                }
+                let a = s(7., 6., 2.);
+                disk(g, a, 2, INK);
+                disk(g, a, 1, if e.reload <= 22 { CORAL } else { trim });
+            }
+            _ => {
+                let nose = s(0., 8., 1.);
+                let tip = s(11., -5., 1.);
+                let end = s(7., -9., 0.);
+                let root = s(0., -5., 0.);
+                g.quad(nose, tip, end, root, mat(0));
+                g.tri(
+                    nose,
+                    s(9., -4., 2.),
+                    s(3., -1., 3.),
+                    mat(if sign > 0. { 4 } else { 5 }),
+                );
+                g.tri(nose, s(3., -1., 3.), root, mat(2));
+                g.line(s(2., 5., 1.), s(9., -3., 1.), mat(6));
+                g.tri(s(6., -3., 2.), s(10., -4., 2.), s(7., -7., 1.), mat(4));
+                g.line(s(10., -4., 1.), s(8., -6., 1.), trim);
+            }
         }
     }
     g.quad(
@@ -197,7 +253,7 @@ fn enemy(g: &mut Canvas, e: &Foe, t: f32, b: &Battle) {
 }
 fn boss(g: &mut Canvas, e: &Foe, b: &Battle) {
     let c = view(b, e.at);
-    if !near(g, c, 96.) {
+    if !near(g, c, 141.) {
         return;
     }
     let t = b.time();
@@ -324,6 +380,49 @@ fn boss(g: &mut Canvas, e: &Foe, b: &Battle) {
             q(45., -15., 6.),
             base + 5,
         );
+        for j in 0..4 {
+            let a = j as f32 * 4.;
+            let z = q(17. + a, -12. - a * 0.26, 5.);
+            let stop = q(18. + a, -17. - a * 0.26, 5.);
+            g.line(z, stop, INK);
+            g.line(
+                z.offset(1., 0.),
+                stop.offset(1., 0.),
+                if j == 0 { hue } else { base + 4 },
+            );
+        }
+        g.line(q(19., 9., 5.), q(50., -10., 4.), base + 1);
+        g.line(q(18., 10., 5.), q(48., -8., 4.), light);
+        g.line(q(15., -13., 5.), q(6., -22., 5.), base + 6);
+        for j in 0..3 {
+            disk(g, q(31. + j as f32 * 4., -1. - j as f32 * 2., 5.), 1, hue);
+        }
+        if e.hp * 2 < b.boss_hp {
+            // Buckled plates and sparks in phase two; bound smoke to the
+            // hull so the red attack lanes remain readable.
+            let crack = [
+                q(30., -5., 6.),
+                q(27., -7., 5.),
+                q(25., -5., 5.),
+                q(21., -10., 7.),
+            ];
+            for w in crack.windows(2) {
+                g.line(w[0], w[1], INK);
+            }
+            for j in 0..4 {
+                let f = fract(t * 1.42 + j as f32 * 0.25 + s * 0.2);
+                let at = q(27. + f * 4., -11. - 18. * f, 6. + f * 6.);
+                disk(
+                    g,
+                    at,
+                    2 + round(f * 2.),
+                    if f < 0.35 { SCARLET + 1 } else { METAL + 1 },
+                );
+                if f < 0.5 {
+                    disk(g, at, 2, if f < 0.28 { GOLD } else { ORANGE });
+                }
+            }
+        }
         // Armored weapons nacelles with spinning turbine blades.
         for (x, y, r) in [(23., 0., 10), (39., -10., 6)] {
             let a = q(x, y, 6.);
@@ -376,13 +475,33 @@ fn boss(g: &mut Canvas, e: &Foe, b: &Battle) {
         base + 3,
     );
     let core = pt(0., 0., 8.);
+    let angry = e.hp * 2 < b.boss_hp;
+    let rim = if angry { ORANGE } else { hue };
+    for j in 0..8 {
+        let start = t * if angry { -1.82 } else { -0.84 } + j as f32 * PI * 0.25;
+        let q = |r: f32, a: f32| core.offset(r * cos(a), r * sin(a) * 0.89);
+        let end = start + 0.59;
+        g.quad(
+            q(14., start),
+            q(17., start),
+            q(17., end),
+            q(14., end),
+            base + 2,
+        );
+        g.line(
+            q(17., start),
+            q(17., end),
+            if e.reload <= 12 { PAPER } else { rim },
+        );
+        disk(g, q(16., start), 1, INK);
+    }
     for (r, col) in [
         (14, INK),
         (12, hue),
         (10, base + 1),
         (8, base + 4),
-        (5, hue),
-        (3, WHITE),
+        (5, rim),
+        (3, if e.flash >= 2 { WHITE } else { PAPER }),
     ] {
         disk(g, core, r, col)
     }
@@ -390,15 +509,55 @@ fn boss(g: &mut Canvas, e: &Foe, b: &Battle) {
         let a = t * 2. + k as f32 * TAU / 3.;
         disk(g, core.offset(cos(a) * 12., sin(a) * 12.), 2, PAPER);
     }
-    if e.reload < 21 {
-        let to = xy(O);
-        for n in 0..12 {
-            let r = n as f32 / 12.;
-            g.line(
-                c.mix(to, r),
-                c.mix(to, r + 0.032),
-                if n % 2 == 0 { RED } else { GOLD },
-            )
+    // Three distinct telegraphs: a radial fan, two outboard cannons,
+    // and a rotating six-way lane. Their angles are the projectile angles.
+    if e.reload <= 21 {
+        let progress = 1. - e.reload as f32 / 21.;
+        let mut aim = |from: Pt, dir: Pt| {
+            let length = 17. + progress * 42.;
+            let segments = 4;
+            for j in 0..segments {
+                let u = j as f32 / segments as f32;
+                let c0 = view(b, from + dir * (length * u));
+                let c1 = view(b, from + dir * (length * (u + 0.14)));
+                g.line(c0, c1, if j == 0 || e.reload < 6 { PAPER } else { CORAL });
+            }
+            let (x, y) = pos(view(b, from));
+            g.spark(x, y, round(2. + progress * 3.), CORAL);
+            g.spark(x, y, 1, PAPER);
+        };
+        match b.phase() {
+            2 => {
+                for k in 0..6 {
+                    let v = circle(k as f32 * TAU / 6. + e.volley as f32 * 0.27);
+                    aim(e.at + v * 24., v);
+                }
+            }
+            1 => {
+                for s in [-1., 1.] {
+                    let src = e.at + d.side() * (s * 33.);
+                    for j in -1..=1 {
+                        aim(src, (O - src).unit().rot(j as f32 * 0.47 + s * 0.11));
+                    }
+                }
+            }
+            _ if e.volley % 3 == 0 => {
+                let n = if e.hp < b.boss_hp / 2 { 13 } else { 11 };
+                for j in 0..n {
+                    let v = circle(TAU * j as f32 / n as f32 + e.volley as f32 * 0.23);
+                    aim(e.at + v * 13., v);
+                }
+            }
+            _ => {
+                for s in [-1., 1.] {
+                    aim(e.at + d.side() * (s * 18.), d.rot(s * 0.24));
+                }
+            }
+        }
+        if b.long() && b.threat() >= 4 && e.volley % 3 == 1 {
+            for j in -1..=1 {
+                aim(e.at + d * 24., d.rot(j as f32 * 0.29));
+            }
         }
     }
 }
@@ -467,16 +626,57 @@ fn shots(g: &mut Canvas, b: &Battle) {
             continue;
         }
         let a = view(b, q.at);
-        if !near(g, a, 30.) {
+        if !near(g, a, 44.) {
             continue;
         }
         let dir = pt(q.v.x, q.v.y * ISO);
         let tail = |len: f32| a.offset(-dir.x * len, -dir.y * len);
         if q.kind == MISSILE {
-            tracer(g, tail(22.), tail(6.), 1.2, HAZARD + 2, ORANGE);
-            tracer(g, tail(13.), tail(5.), 1.7, ORANGE, GOLD);
+            let hunt = b.build.path[ROCKET] == 2;
+            let wing = dir.side();
+            let v = |x: f32, y: f32| tail(y).offset(wing.x * x, wing.y * x);
+            let f = 0.54 + 0.44 * sin(b.time() * 40. + q.target as f32);
+            g.tri(v(-2.1, 7.), v(2.1, 7.), v(0., 22. + 7. * f), SCARLET + 3);
+            g.tri(v(-1.3, 6.), v(1.3, 6.), v(0., 16. + 4. * f), GOLD);
+            for sign in [-1., 1.] {
+                g.tri(
+                    v(1.4 * sign, 4.),
+                    v(4.5 * sign, 9.),
+                    v(1.4 * sign, 8.),
+                    ORANGE,
+                );
+            }
+            for j in 0..3 {
+                let offset = 30. + j as f32 * 5.;
+                disk(
+                    g,
+                    v(sin(b.time() * 30. + offset) * 1.1, offset),
+                    1,
+                    HAZARD + 2,
+                );
+            }
+            tracer(
+                g,
+                tail(21.),
+                tail(6.),
+                1.1,
+                HAZARD + 2,
+                if hunt { PINK } else { ORANGE },
+            );
+            tracer(
+                g,
+                tail(13.),
+                tail(5.),
+                1.7,
+                if hunt { VIOLET } else { ORANGE },
+                if hunt { WHITE } else { GOLD },
+            );
             tracer(g, tail(6.), a, 2.65, INK, WHITE);
             tracer(g, tail(6.), a, 1.65, SCARLET + 5, PAPER);
+            if hunt {
+                g.line(v(-3., 9.), v(0., 4.), VIOLET);
+                g.line(v(3., 9.), v(0., 4.), VIOLET);
+            }
             disk(g, a, 1, GOLD);
         } else {
             let glow = match q.kind {
@@ -485,14 +685,36 @@ fn shots(g: &mut Canvas, b: &Battle) {
                 REFLECT => CYAN,
                 _ => GOLD,
             };
+            let piercing = q.kind == NORMAL && b.build.path[GUN] == 2;
+            let length = if piercing {
+                19.
+            } else if q.kind == NORMAL {
+                13.
+            } else {
+                9.
+            };
+            let border = if q.kind == NORMAL {
+                SCARLET + 2
+            } else if q.kind == PETAL {
+                PURPLE + 3
+            } else {
+                GLOW + 1
+            };
+            tracer(g, tail(length + 2.), a, 1.55, border, glow);
             tracer(
                 g,
-                tail(11.),
+                tail(length),
                 a,
-                1.45,
+                1.02,
                 if q.kind != NORMAL { GLOW + 2 } else { ORANGE },
                 glow,
             );
+            if piercing {
+                let n = dir.side();
+                let flank = |s: f32| tail(8.).offset(2.1 * n.x * s, 2.1 * n.y * s);
+                g.tri(flank(-1.), flank(1.), a, GOLD);
+                g.line(tail(16.), a, PAPER);
+            }
             g.line(tail(5.), a, WHITE);
             disk(g, a, 1, WHITE);
         }
@@ -502,11 +724,25 @@ fn shots(g: &mut Canvas, b: &Battle) {
             continue;
         }
         let (a, end) = (view(b, arc.a), view(b, arc.b));
-        if a.y.max(end.y) + 7. < g.top as f32 || a.y.min(end.y) - 7. > (g.top + ROWS as i32) as f32
+        if a.y.max(end.y) + 32. < g.top as f32
+            || a.y.min(end.y) - 32. > (g.top + ROWS as i32) as f32
         {
             continue;
         }
         if arc.color == 7 {
+            let v = pt(a.y - end.y, end.x - a.x).unit();
+            for side in [-1., 1.] {
+                let shift = (10 - arc.ttl) as f32 * 0.57 * side;
+                let off = |f: f32| a.mix(end, f).offset(v.x * shift, v.y * shift);
+                for n in 0..5 {
+                    let f = fract(b.time() * 2.4 + 0.2 * n as f32);
+                    g.line(
+                        off(f),
+                        off((f + 0.085).min(1.)),
+                        if arc.ttl >= 5 { GOLD } else { ORANGE },
+                    );
+                }
+            }
             tracer(g, a, end, arc.ttl as f32 * 0.48, ORANGE, GOLD);
             if arc.ttl > 3 {
                 tracer(g, a, end, 1.2, GOLD, WHITE);
@@ -518,13 +754,22 @@ fn shots(g: &mut Canvas, b: &Battle) {
         let mut prev = a;
         let edge = if arc.color >= 5 {
             PINK
-        } else if arc.color == 3 {
+        } else if arc.color == 3 || b.build.path[ARC] == 2 {
             VIOLET
         } else {
             GLOW + 4
         };
         for i in 1..=n {
-            let seed = b.ticks / 2 + i * 77;
+            let seed = b.ticks / 2 + i * 77 + ((arc.a.y.abs() * 100.) as u32) % 991;
+            if i % 4 == 1 && arc.ttl >= 5 && i < n {
+                let q = prev.offset(signed(seed + 7) * 9., signed(seed + 13) * 7.);
+                g.line(prev, q, edge);
+                g.line(
+                    q,
+                    q.offset(signed(seed + 19) * 7., signed(seed + 31) * 5.),
+                    CYAN,
+                );
+            }
             let amp = if i == n { 0. } else { 4.1 };
             let q = a
                 .mix(end, i as f32 / n as f32)
@@ -536,8 +781,18 @@ fn shots(g: &mut Canvas, b: &Battle) {
             prev = q;
         }
         let (x, y) = pos(end);
-        g.spark(x, y, 5, CYAN);
-        g.spark(x, y, 3, WHITE);
+        if arc.ttl > 3 {
+            forge::fx(
+                g,
+                forge::CHAIN,
+                x,
+                y,
+                9 - arc.ttl,
+                if arc.color == 5 { 34 } else { 24 },
+            );
+        }
+        g.spark(x, y, 3, CYAN);
+        g.spark(x, y, 2, WHITE);
     }
 }
 fn bursts(g: &mut Canvas, b: &Battle) {
@@ -552,7 +807,7 @@ fn bursts(g: &mut Canvas, b: &Battle) {
         let extent = if e.kind == K_CRIT {
             42.
         } else {
-            rad * 1.32 + 28.
+            (rad * 1.32 + 28.).max(55.)
         };
         if !near(g, a, extent) {
             continue;
@@ -567,7 +822,15 @@ fn bursts(g: &mut Canvas, b: &Battle) {
                     K_LIGHT => VIOLET,
                     _ => CYAN,
                 };
-                loop_line(g, a, rad, rad * ISO, 34, col);
+                match e.kind {
+                    K_HEAL | K_LOOT => forge::fx(g, forge::REPAIR, x, y, e.age, 66),
+                    K_LIGHT => forge::fx(g, forge::CHAIN, x, y, e.age, 52),
+                    K_FROST => {
+                        forge::fx(g, forge::ICE, x, y, e.age, if r >= 90. { 82 } else { 42 })
+                    }
+                    _ => forge::fx(g, forge::PULSE, x, y, e.age, 84),
+                }
+                loop_line(g, a, rad, rad * ISO, 44, col);
                 if f < 0.64 {
                     loop_line(g, a, rad * 0.81, rad * ISO * 0.81, 32, WHITE)
                 }
@@ -575,7 +838,25 @@ fn bursts(g: &mut Canvas, b: &Battle) {
                     let u = circle(j as f32 * 2.4 + f * 0.52);
                     let at = a.offset(u.x * rad, u.y * rad * ISO);
                     let (i, j) = pos(at);
-                    g.spark(i, j, round(4. * (1. - f)), col);
+                    if e.kind == K_FROST && r > 72. && f > 0.14 {
+                        let crystal = b.build.path[ICE] != 2;
+                        let branch = if crystal { u } else { u.rot(1.1) };
+                        let q = |x: f32, y: f32| {
+                            let p = branch * x + branch.side() * y;
+                            at.offset(p.x, p.y * ISO)
+                        };
+                        let h = (1. - f) * 12. + 1.;
+                        g.tri(
+                            q(-h, 0.),
+                            q(1., 3.),
+                            q(h, 0.),
+                            if crystal { CYAN } else { VIOLET },
+                        );
+                        g.tri(q(-h, 0.), q(1., -2.), q(h, 0.), GLOW + 2);
+                        g.line(q(0., 0.), q(h, 0.), PAPER);
+                    } else {
+                        g.spark(i, j, round(4. * (1. - f)), col);
+                    }
                 }
             }
             K_LINK => {
@@ -590,6 +871,7 @@ fn bursts(g: &mut Canvas, b: &Battle) {
                 }
             }
             K_SLICE => {
+                forge::fx(g, forge::BLADE, x, y, e.age, 64);
                 for i in 0..5 {
                     let angle = (i as f32 + f * 4.) * TAU / 5.;
                     let s = |n: f32| a.offset(cos(n) * rad, sin(n) * rad * ISO);
@@ -597,6 +879,7 @@ fn bursts(g: &mut Canvas, b: &Battle) {
                 }
             }
             K_HIT => {
+                forge::fx(g, forge::HIT, x, y, e.age, 26);
                 let mag = round(r * (1. - f));
                 g.spark(x, y, mag, ORANGE);
                 g.spark(x, y, mag * 2 / 3, WHITE);
@@ -622,35 +905,22 @@ fn bursts(g: &mut Canvas, b: &Battle) {
             }
             _ => {
                 let large = e.kind == K_BIG;
-                // Hot core on the impact frame. A cooled smoke layer rises
-                // underneath the shock front, while each shard slows down.
-                if f > 0.11 && f < 0.77 {
-                    for j in 0..5 {
-                        let u = circle(e.seed as f32 * 0.14 + j as f32 * 2.4);
-                        let s = round(r.min(30.) * (0.08 + 0.18 * sin((f - 0.11) * 4.7)));
-                        let at = a.offset(u.x * rad * 0.47, u.y * rad * 0.39 - 9. * f);
-                        disk(g, at, s, if f < 0.28 { SCARLET + 2 } else { DEEP + 1 });
-                        disk(
-                            g,
-                            at.offset(-1., -1.),
-                            (s - 2).max(0),
-                            if f < 0.4 { ORANGE } else { DEEP + 4 },
-                        );
+                let side = if large {
+                    if r > 70. {
+                        100
+                    } else {
+                        (r as i32 + 18).min(64)
                     }
-                }
-                if f < 0.64 && (large || f < 0.3) {
-                    loop_line(
-                        g,
-                        a,
-                        rad,
-                        rad * 0.78,
-                        22,
-                        if f < 0.24 { WHITE } else { ORANGE },
-                    );
-                    if f < 0.20 {
-                        loop_line(g, a, rad + 1., rad * 0.78 + 1., 22, GOLD)
+                } else {
+                    if r > 20. {
+                        52
+                    } else {
+                        38
                     }
-                }
+                };
+                forge::fx(g, forge::BURST, x, y, e.age, side);
+                // Layer physical shards over the baked flash. Keep the
+                // biggest flashes local and clear the core before the smoke.
                 for j in 0..if large { 12 } else { 8 } {
                     let k = e.seed as u32 + j * 2135;
                     let u = circle(rand(k) * TAU);
@@ -672,17 +942,19 @@ fn bursts(g: &mut Canvas, b: &Battle) {
                         disk(g, q, 1, METAL + 4)
                     }
                 }
-                if f < 0.64 {
+                // Leave room for the drawn smoke curls and fragments. A
+                // cluster of small kills should not become a wall of white.
+                if f < 0.4 {
                     let mag = (r.min(26.) * 0.45 + 1.) * (0.36 + 0.64 * sin(PI * f * 1.53));
-                    let s = round(mag).max(1);
+                    let s = round(mag * if large { 0.83 } else { 0.59 }).max(1);
                     g.disc(x, y, s + 2, SCARLET + 3);
                     g.disc(x, y - 1, s, ORANGE);
                     g.disc(x, y - 1, (s * 2 / 3).max(1), GOLD);
-                    if f < 0.4 {
+                    if f < 0.23 {
                         g.disc(x, y - 1, s / 2, WHITE);
                         g.spark(x, y, s + 5, WHITE);
                     }
-                    if f < 0.15 {
+                    if f < 0.095 {
                         g.disc(x, y, s + 1, WHITE);
                         let v = round((r * 0.60 + 7.) * (1. - f * 5.));
                         g.span(x - v - 3, x + v + 3, y, WHITE);
@@ -698,7 +970,7 @@ fn blades(g: &mut Canvas, b: &Battle) {
     for i in 0..b.blade_count() {
         let a = b.blade(i);
         let c = xy(a);
-        if !near(g, c, 26.) {
+        if !near(g, c, 55.) {
             continue;
         }
         let spin = if i >= 4 { 1. } else { -1. };
@@ -716,9 +988,18 @@ fn blades(g: &mut Canvas, b: &Battle) {
         }
         let axis = a.unit();
         let q = |x: f32, y: f32| xy(a + axis * x + axis.side() * y);
-        g.quad(q(0., -11.), q(6., -2.), q(4., 6.), q(-4., 11.), PINK);
+        g.quad(q(-1., -12.), q(7., -2.), q(5., 7.), q(-5., 13.), INK);
+        let mirror = b.build.path[BLADE] == 2;
+        g.quad(
+            q(0., -11.),
+            q(6., -2.),
+            q(4., 6.),
+            q(-4., 11.),
+            if mirror { CYAN } else { PINK },
+        );
         g.tri(q(0., -11.), q(1., 2.), q(-4., 11.), IVORY + 7);
         g.line(q(-4., 10.), q(5., 0.), PAPER);
+        g.line(q(5., -2.), q(4., 5.), if mirror { MINT } else { VIOLET });
         disk(g, c, 2, INK);
         disk(g, c, 1, GOLD);
     }
@@ -727,8 +1008,11 @@ fn friendly(g: &mut Canvas, air: &mut Air, b: &Battle) {
     let xy = |q| view(b, q);
     let time = b.time();
     let dir = b.heading;
-    if near(g, xy(O), 52.) {
-        shadow(g, xy(O), dir, 24.)
+    if near(g, xy(O), 58.) {
+        let q = |x: f32, y: f32| xy(dir * y + dir.side() * x + pt(9., 24.));
+        g.quad(q(-24., 4.), q(24., 4.), q(22., -2.), q(-22., -2.), DEPTH);
+        g.quad(q(-4., 12.), q(4., 12.), q(2., -16.), q(-2., -16.), DEPTH);
+        g.quad(q(-8., -12.), q(8., -12.), q(6., -16.), q(-6., -16.), DEPTH);
     }
     // The screen Y axis is opposite world Z. A right-handed orthogonal
     // frame keeps the fuselage and wings perpendicular at diagonal headings.
@@ -767,7 +1051,19 @@ fn friendly(g: &mut Canvas, air: &mut Air, b: &Battle) {
             }
         }
     }
-    if near(g, xy(O), 53.) {
+    if near(g, xy(O), 66.) {
+        if b.hp * 3 <= b.max_hp && b.hp > 0 {
+            for j in 0..6 {
+                let f = fract(time * 2.1 + j as f32 / 6.);
+                let q = xy(dir * (-16. - f * 34.) + dir.side() * (sin(time * 6. + f * 7.) * 2.5));
+                disk(
+                    g,
+                    q.offset(0., -6. * f),
+                    1 + round(f * 2.2),
+                    if f <= 0.3 { ORANGE } else { METAL + 2 },
+                );
+            }
+        }
         if b.frenzy > 0 {
             for s in [-1., 1.] {
                 let v = pt(dir.x, dir.y * ISO);
@@ -808,12 +1104,54 @@ fn friendly(g: &mut Canvas, air: &mut Air, b: &Battle) {
                 g.line(q(0.), q(0.18), WHITE);
             }
         }
+        let at = |x: f32, y: f32, z: f32| cam.project(m.pt(v(x, y, z)));
+        for side in [-1., 1.] {
+            g.quad(
+                at(0., 0., 0.54),
+                at(side * 2.35, 0.2, 0.4),
+                at(side * 2.26, 0.15, -0.33),
+                at(0., 0., -0.38),
+                INK,
+            );
+            g.quad(
+                at(0., 0.05, -1.),
+                at(side * 0.9, 0.16, -1.19),
+                at(side * 0.8, 0.13, -1.67),
+                at(0., 0.12, -1.74),
+                INK,
+            );
+        }
+        g.quad(
+            at(-0.29, 0.08, 1.44),
+            at(0.29, 0.08, 1.44),
+            at(0.24, 0.03, -1.41),
+            at(-0.24, 0.03, -1.41),
+            INK,
+        );
         air.draw(g, &cam, m, time);
-        // Small, consistent hit core. Only this disc can be damaged.
-        let (cx, cy) = pos(center);
-        g.disc(cx, cy, 3, INK);
-        g.disc(cx, cy, 2, if b.flash > 0 { RED } else { MINT });
-        g.dot(cx, cy, WHITE);
+        // Leading-edge highlights, canopy sheen and a strobing navigation light.
+        for side in [-1., 1.] {
+            g.line(
+                at(side * 0.52, 0.10, 0.32),
+                at(side * 1.92, 0.18, 0.22),
+                IVORY + 6,
+            );
+            g.line(
+                at(side * 1.83, 0.19, -0.28),
+                at(side * 2.1, 0.21, -0.18),
+                SCARLET + 1,
+            );
+            let tip = at(2.16 * side, 0.21, 0.05);
+            if sin(time * 6.6 + side) > 0.73 {
+                g.spark(
+                    round(tip.x),
+                    round(tip.y),
+                    2,
+                    if side > 0. { CYAN } else { PAPER },
+                );
+            }
+        }
+        g.line(at(-0.10, 0.5, 0.03), at(-0.10, 0.39, 0.23), GLASS + 7);
     }
     for j in 0..b.drones() {
         let pos = b.satellite(j);
@@ -823,9 +1161,18 @@ fn friendly(g: &mut Canvas, air: &mut Air, b: &Battle) {
         }
         let d = pos.unit();
         let q = |x, y| xy(pos + d * x + d.side() * y);
+        g.line(q(-5., 0.), q(-11., 0.), GLOW + 3);
         g.quad(q(8., 0.), q(-4., 7.), q(-7., 0.), q(-4., -7.), INK);
         g.tri(q(7., 0.), q(-4., 6.), q(-1., 0.), IVORY + 7);
         g.tri(q(7., 0.), q(-4., -6.), q(-1., 0.), METAL + 6);
+        if b.build.path[WING] == 2 {
+            for s in [-1., 1.] {
+                g.tri(q(4., s * 3.), q(-6., s * 9.), q(-4., s * 3.), BLUE + 6);
+                g.line(q(4., s * 3.), q(-6., s * 9.), PAPER);
+            }
+        }
+        g.line(q(-4., -5.), q(-5., -1.), MINT);
+        g.line(q(4., 0.), q(-3., 0.), GLOW + 3);
         disk(g, a, 2, GLOW + 3);
         disk(g, a, 1, MINT);
         disk(g, q(-5., 0.), 2, AQUA);
@@ -850,6 +1197,36 @@ fn air_raid(g: &mut Canvas, b: &Battle) {
             continue;
         }
         let q = |a: f32, k: f32| c.offset(cos(a) * k, sin(a) * k * ISO);
+        // Show progress with a broken outer rim. Gold tracks the player,
+        // while fixed marks and a red centre cross indicate a locked site.
+        let theta = if active { 0. } else { fade * 2.75 };
+        for i in 0..16 {
+            let a = theta + TAU * i as f32 / 16.;
+            let highlighted = (i as f32) < fade * 16.;
+            let leading = q(a, r + 3.);
+            let trailing = q(a + 0.215, r + 3.);
+            tracer(
+                g,
+                leading,
+                trailing,
+                1.4,
+                INK,
+                if highlighted { col } else { HAZARD + 2 },
+            );
+        }
+        if active {
+            for s in [-1., 1.] {
+                let e = if strike.timer < 20 { 8. } else { 5. };
+                tracer(
+                    g,
+                    c.offset(-e, e * s),
+                    c.offset(e, -e * s),
+                    1.35,
+                    INK,
+                    CORAL,
+                );
+            }
+        }
         if active && strike.timer < 21 {
             let (x, y) = pos(c);
             for i in -6..=6 {
@@ -873,13 +1250,23 @@ fn air_raid(g: &mut Canvas, b: &Battle) {
             if active { PINK } else { PAPER },
         );
         for n in 0..4 {
-            let a = n as f32 * PI * 0.5;
+            let a = theta + n as f32 * PI * 0.5;
+            g.tri(q(a, r - 6.), q(a - 0.16, r + 7.), q(a + 0.16, r + 7.), INK);
             g.tri(q(a, r - 4.), q(a - 0.11, r + 5.), q(a + 0.11, r + 5.), col);
             g.line(q(a, r), q(a, r + 5.), WHITE);
         }
         if strike.timer <= 10 {
             let top = c.offset(0., -(strike.timer as f32) * 12.);
+            g.tri(
+                top.offset(-3.8, -2.),
+                top.offset(3.8, -2.),
+                top.offset(0., -27.),
+                HAZARD + 2,
+            );
             tracer(g, top.offset(0., -29.), top, 2.6, CORAL, WHITE);
+            disk(g, top, 4, INK);
+            disk(g, top, 3, ORANGE);
+            disk(g, top, 2, WHITE);
         }
     }
 }
@@ -903,6 +1290,7 @@ pub fn draw(g: &mut Canvas, air: &mut Air, b: &Battle) {
     shots(g, b);
     blades(g, b);
     bursts(g, b);
+    breakup::draw(g, b);
     if b.pulse > 0 {
         let r = (37. - b.pulse as f32) * 9.;
         loop_line(g, xy(O), r, r * ISO, 56, GOLD);
@@ -915,14 +1303,27 @@ pub fn draw(g: &mut Canvas, air: &mut Air, b: &Battle) {
             continue;
         }
         let a = view(b, q.at);
-        if !near(g, a, 9.) {
+        if !near(g, a, 18.) {
             continue;
         }
-        g.line(a, view(b, q.at - q.v * 5.), PINK);
-        disk(g, a, 5, HAZARD + 1);
+        let v = pt(q.v.x, q.v.y * ISO).unit();
+        let back = a.offset(-v.x * 11., -v.y * 11.);
+        tracer(g, back, a, 1.8, HAZARD + 2, PINK);
+        disk(g, a, 6, INK);
+        disk(g, a, 5, HAZARD + 3);
         disk(g, a, 4, CORAL);
+        disk(g, a.offset(-0.6, -0.7), 3, PINK);
         disk(g, a, 2, PAPER);
+        disk(g, a.offset(-1., -1.), 1, WHITE);
     }
+    // Keep the actual hit point legible even under a bullet or a satellite.
+    let (cx, cy) = pos(view(b, O));
+    g.disc(cx, cy, 4, INK);
+    g.disc(cx, cy, 3, if b.shield > 0 { CYAN } else { PAPER });
+    g.disc(cx, cy, 2, INK);
+    g.disc(cx, cy, 1, if b.flash > 0 { RED } else { MINT });
+    g.dot(cx, cy, WHITE);
+
     if b.flash > 6 {
         for i in 0..3 {
             g.rect(i, 0, 1, HEIGHT, RED);
