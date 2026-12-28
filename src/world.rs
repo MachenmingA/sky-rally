@@ -428,8 +428,12 @@ fn effects(g: &mut Canvas, f: &Flight, anchor: P) {
 
 pub fn draw(g: &mut Canvas, air: &mut Air, f: &Flight) {
     let menu = f.mode == MENU || (f.mode == GUIDE && f.before == MENU);
+    if !f.classic && !menu {
+        crate::arena::draw(g, air, &f.combat);
+        return;
+    }
     let t = f.time;
-    g.set_theme(f.theme());
+    g.set_theme(if f.classic { f.theme() } else { 0 });
     if menu {
         let cam = Camera {
             eye: v(sin(t * 0.23) * 1.37, 12.2 + sin(t * 0.57) * 0.2, 0.),

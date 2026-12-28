@@ -5,6 +5,11 @@
 #[no_mangle]
 pub static _fltused: i32 = 0;
 mod air;
+mod arena;
+mod arsenal;
+mod battle;
+mod battle_ui;
+mod coast;
 mod color;
 mod draw;
 mod flight;
@@ -15,7 +20,10 @@ mod lab;
 mod math;
 #[cfg(packet)]
 mod packet;
+mod sfx;
 mod sky;
+#[cfg(not(lab))]
+mod sound;
 mod typeface;
 #[cfg(not(lab))]
 mod win;

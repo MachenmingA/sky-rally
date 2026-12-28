@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parent
 os.chdir(ROOT)
 def cmd(*args):
     return sp.check_output(args,text=True).strip()
-def build(lab=False,full=False,out=None,opt="z",rows=15,packet=True):
+def build(lab=False,full=False,out=None,opt="z",rows=15,packet=True,silent_probe=False):
     ext='.dll' if lab else '.exe'
     dest=Path(out) if out else ROOT/(('full' if full else 'game')+ext)
     if full:rows=270;packet=False
@@ -22,10 +22,11 @@ def build(lab=False,full=False,out=None,opt="z",rows=15,packet=True):
     if full: flags+=['--cfg','full_depth']
     if rows!=270:flags+=['--cfg','rows'+str(rows)]
     if packet: flags+=['--cfg','packet']
+    if silent_probe:flags+=['--cfg','silent_probe']
     if lab: flags+=['--cfg','lab','--crate-type=cdylib']
     if not lab and (ROOT/'src'/'icon.res').exists():
         flags+=['-Clink-arg='+str(ROOT/'src'/'icon.res')]
     sp.run(['rustc','+stable-x86_64-pc-windows-msvc','src/main.rs',*flags,'-o',dest],check=True)
     print(dest.name,dest.stat().st_size,'bytes')
 if __name__=='__main__':
-    build('--lab' in sys.argv,'--full' in sys.argv)
+    build('--lab' in sys.argv,'--full' in sys.argv,silent_probe='--silent-probe' in sys.argv)

@@ -390,7 +390,16 @@ impl Window {
     }
 }
 fn translate(vk: usize) -> u32 {
+    use crate::{arsenal::*, battle::BOT};
     match vk {
+        9 => SWAP,
+        49 | 97 => ONE,
+        50 | 98 => TWO,
+        51 | 99 => THREE,
+        70 => ROLL,
+        86 => LEVEL,
+        84 => BOT,
+        77 => SOUND,
         37 | 65 => LEFT,
         39 | 68 => RIGHT,
         38 | 87 => UP,
@@ -455,6 +464,9 @@ unsafe fn input_event(win: &mut Window, f: &mut Flight, input: &mut Input, msg: 
             if id == WM_RBUTTONDOWN {
                 if f.mode == PLAY {
                     input.held |= BOOST;
+                    if !f.classic {
+                        f.combat.activate();
+                    }
                 }
                 return true;
             }
@@ -505,6 +517,8 @@ pub unsafe extern "system" fn start() -> ! {
     let mut win = Window::create();
     let f = &mut *addr_of_mut!(FLIGHT);
     f.reset();
+    f.sound = true;
+    let mut audio = crate::sound::Output::new();
     let s = addr_of_mut!(SCREEN);
     (*s).init();
     SNAPSHOT = *f;
@@ -547,9 +561,14 @@ pub unsafe extern "system" fn start() -> ! {
         }
         let minimized = IsIconic(win.h) != 0;
         let live = !minimized && (f.mode == PLAY || (f.mode == MENU && !INACTIVE));
+        let audio_on = f.sound && !f.classic && !INACTIVE && !minimized;
+        if !audio.pump(0, audio_on) {
+            f.sound = false;
+            DIRTY = true;
+        }
         let mark = now();
         if minimized || (!live && !DIRTY && settling == 0) {
-            wait(timer, 999.);
+            wait(timer, if audio.busy() { 0.012 } else { 999. });
             last = now();
             next = last;
             continue;
@@ -576,16 +595,29 @@ pub unsafe extern "system" fn start() -> ! {
         if live {
             accumulator += ((mark - last) as f64 / hz as f64).clamp(0., 0.08);
             while accumulator >= 1. / 120. {
+                let prior = f.mode;
                 f.tick(&keys);
                 accumulator -= 1. / 120.;
+                if prior != f.mode {
+                    keys.reset();
+                    ReleaseCapture();
+                    f.mouse_over = 0;
+                    accumulator = 0.;
+                    break;
+                }
             }
         } else {
             accumulator = 0.;
         }
         last = mark;
+        let effects = core::mem::replace(&mut f.combat.sound_events, 0);
+        if !audio.pump(effects, audio_on) {
+            f.sound = false;
+        }
         SNAPSHOT = *f;
         present(win.h);
     }
+    audio.close();
     if timer != 0 {
         CloseHandle(timer);
     }

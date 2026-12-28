@@ -2,6 +2,10 @@
 //! No map is allocated, even for an unlimited flight.
 use crate::draw::Camera;
 use crate::math::*;
+use crate::{
+    arsenal::*,
+    battle::{Battle, BOT},
+};
 pub const DT: f32 = 1. / 120.;
 pub const MENU: u8 = 0;
 pub const PLAY: u8 = 1;
@@ -104,6 +108,10 @@ impl Input {
 }
 #[derive(Clone, Copy)]
 pub struct Flight {
+    pub classic: bool,
+    pub combat: Battle,
+    pub suspended: bool,
+    pub sound: bool,
     pub step: u64,
     pub mode: u8,
     pub before: u8,
@@ -183,6 +191,19 @@ impl Flight {
     }
     pub fn action(&mut self, k: u32) {
         let mode = self.mode;
+        if k == SOUND {
+            self.sound = !self.sound;
+            if self.sound {
+                self.combat.sound_events |= 1 << 9;
+            }
+            return;
+        }
+        if mode == MENU && k == SWAP {
+            self.classic = !self.classic;
+            self.mouse_over = 0;
+            self.reset();
+            return;
+        }
         if mode == GUIDE {
             if k & (BACK | HELP | ACCEPT | BOOST | PAUSE | HOME) != 0 {
                 self.mode = self.before
@@ -192,6 +213,10 @@ impl Flight {
         if k == HELP && (mode == MENU || mode == PAUSED) {
             self.before = mode;
             self.mode = GUIDE;
+            return;
+        }
+        if !self.classic {
+            self.combat_action(k);
             return;
         }
         if k == HOME || (k == BACK && matches!(mode, PAUSED | CLEAR | LOST)) {
@@ -392,6 +417,13 @@ impl Flight {
         }
         self.ticks = self.ticks.wrapping_add(1);
         self.time = self.ticks as f32 * DT;
+        if !self.classic {
+            if self.ticks % 2 == 0 {
+                self.mode = self.combat.tick(input);
+                self.suspended = self.mode == CHOICE;
+            }
+            return;
+        }
         self.fx = (self.fx - DT * 1.15).max(0.);
         let forced = input.key(BOOST) && self.fuel > 0.;
         let aim = if forced { 1. } else { 0. };
@@ -446,6 +478,96 @@ impl Flight {
             let error = sqrt(sq(q.x - at.x) + sq(q.y - at.y));
             self.cross(error);
             self.distance += self.track().step;
+        }
+    }
+}
+impl Flight {
+    fn launch_battle(&mut self) {
+        self.seed = hash(self.seed.wrapping_add(self.step as u32));
+        self.reset();
+        self.combat.start(self.seed);
+        self.mode = PLAY;
+        self.suspended = false;
+    }
+    fn combat_action(&mut self, k: u32) {
+        if k == HOME || k == BACK && matches!(self.mode, PAUSED | LOST | CLEAR) {
+            self.mode = MENU;
+            self.suspended = false;
+            self.reset();
+            return;
+        }
+        let b = &mut self.combat;
+        if k == BOT {
+            b.auto = !b.auto;
+            if b.auto && self.mode == CHOICE {
+                b.choose(b.build.cursor);
+                self.suspended = false;
+                self.mode = PLAY;
+            }
+            if self.suspended && b.auto && self.mode == PAUSED {
+                b.choose(b.build.cursor);
+                self.suspended = false;
+            }
+            return;
+        }
+        match self.mode {
+            MENU => {
+                if k == LEVEL || k == UP || k == DOWN {
+                    b.hard = !b.hard;
+                } else if k == LEFT {
+                    b.loadout = (b.loadout + 2) % 3;
+                } else if k == RIGHT {
+                    b.loadout = (b.loadout + 1) % 3;
+                } else if let Some(i) = CARDS.iter().position(|&q| q == k) {
+                    b.loadout = i;
+                } else if k & (BOOST | ACCEPT | START) != 0 {
+                    self.launch_battle();
+                }
+            }
+            PLAY => {
+                if k == RETRY {
+                    self.launch_battle();
+                } else if k & (PAUSE | BACK) != 0 {
+                    self.suspended = false;
+                    self.mode = PAUSED;
+                } else if k == BOOST {
+                    b.activate();
+                }
+            }
+            CHOICE => {
+                self.mouse_over = 0;
+                if k == ROLL {
+                    b.reroll();
+                } else if k == LEFT || k == UP {
+                    b.build.cursor = (b.build.cursor + 2) % 3
+                } else if k == RIGHT || k == DOWN {
+                    b.build.cursor = (b.build.cursor + 1) % 3
+                } else if k == PAUSE || k == BACK {
+                    self.suspended = true;
+                    self.mode = PAUSED;
+                } else if k == ACCEPT || k == BOOST || CARDS.contains(&k) {
+                    let pick = CARDS.iter().position(|&q| q == k).unwrap_or(b.build.cursor);
+                    b.choose(pick);
+                    self.suspended = false;
+                    self.mode = PLAY;
+                }
+            }
+            PAUSED => {
+                if k == RETRY {
+                    self.launch_battle();
+                } else if k & (PAUSE | ACCEPT | BOOST) != 0 {
+                    self.mode = if self.suspended { CHOICE } else { PLAY }
+                }
+            }
+            CLEAR | LOST => {
+                if self.mode == CLEAR && k & (NEXT | ACCEPT | BOOST) != 0 {
+                    b.after_clear();
+                    self.mode = PLAY;
+                } else if k & (ACCEPT | RETRY | BOOST) != 0 {
+                    self.launch_battle();
+                }
+            }
+            _ => {}
         }
     }
 }

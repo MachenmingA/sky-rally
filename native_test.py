@@ -12,7 +12,7 @@ assert app_path.resolve().parent == ROOT and app_path.name=='game.exe'
 mode=sys.argv[2] if len(sys.argv)>2 else 'quick'
 info=subprocess.STARTUPINFO()
 info.dwFlags|=subprocess.STARTF_USESHOWWINDOW
-info.wShowWindow=0 if mode in ('stress','pilot','atomic','profile','large') else 4
+info.wShowWindow=0 if mode in ('stress','pilot','atomic','profile','large','battle','audio','marathon') else 4
 child=subprocess.Popen([str(app_path)],startupinfo=info)
 ps=psutil.Process(child.pid)
 getGui=C.windll.user32.GetGuiResources
@@ -52,7 +52,7 @@ def frame(name,flag=3):
     ui.DeleteObject(bmp.GetHandle());tmp.DeleteDC();src.DeleteDC()
     ui.ReleaseDC(hwnd,dc)
     out.save(name+'.png')
-    if mode not in ('atomic','pilot','profile'):print(name,ok,out.getpixel((30,50)),out.getextrema()[0],flush=True)
+    if mode not in ('atomic','pilot','profile','battle','audio','marathon'):print(name,ok,out.getpixel((30,50)),out.getextrema()[0],flush=True)
     assert out.getextrema()[0][1]>90 and out.getextrema()[0][0]<100,'empty image'
     return out
 def click(x,y,seconds=.08):
@@ -78,6 +78,7 @@ def init():
 def verify():
     if mode=='large':test_position()
     else:init()
+    tap(key.VK_TAB)
     metrics('menu')
     frame('native_title')
     tap(32,.35);metrics('play')
@@ -132,6 +133,7 @@ def verify():
     metrics('end')
 def stress():
     init();metrics('initial')
+    tap(key.VK_TAB)
     tap(32);metrics('start')
     for i in range(10):
         tap('R',.12)
@@ -155,6 +157,7 @@ def test_position():
     time.sleep(.25)
 def pilot():
     test_position()
+    tap(key.VK_TAB)
     metrics('initial')
     first=frame('pilot_menu')
     # A real-time keyboard replay, using the authored beginner route.
@@ -201,6 +204,7 @@ def pilot():
     assert max(samples)-min(samples)<512,'private commit drift > 512 KiB in one run'
 def atomic():
     test_position()
+    tap(key.VK_TAB)
     metrics('initial')
     tap(32,.5)
     wrong=[0,0]
@@ -220,6 +224,7 @@ def atomic():
     metrics('end')
 def profile():
     test_position()
+    tap(key.VK_TAB)
     metrics('initial')
     tap(32,.45)
     m0=ps.cpu_times()
@@ -240,8 +245,59 @@ def profile():
     metrics('paused')
     print('mapped memory',len(ps.memory_maps()),flush=True)
     metrics('end')
+def battle():
+    test_position()
+    metrics('battle menu')
+    if mode!='audio':tap('M')
+    menu=frame('battle_menu')
+    if mode in ('audio','marathon'):
+        tap('T');tap(32)
+        started=time.perf_counter()
+        moments=[1,10,33,51,69,85,104,115,122] if mode=='marathon' else [1,3,5,8]
+        before=ps.cpu_times()
+        for n in moments:
+            time.sleep(max(.005,n+started-time.perf_counter()))
+            assert child.poll()==None
+            if n in (3,33,51,69,104,115,122):frame('battle_'+str(n))
+            metrics(str(n)+'s')
+        after=ps.cpu_times()
+        print('CPU relative to a single core',round((after.user+after.system-before.user-before.system)/(time.perf_counter()-started)*100,2))
+        if mode=='audio':
+            tap('M');tap('P');frame('battle_audio_off');metrics('disabled')
+        else:
+            final=frame('battle_result').resize((480,270),0)
+            assert final.getpixel((256,185))[0]>220 and final.getpixel((120,183))[0]<100
+            tap(32)
+            live=frame('battle_endless').resize((480,270),0)
+            assert live.getpixel((11,12))[0]>208
+            time.sleep(.25)
+            tap('P');frame('battle_pause_endless')
+        return
+    tap('H')
+    frame('battle_howto')
+    tap(27);click(95,143);click(97,204)
+    time.sleep(.24);frame('battle_missiles')
+    tap(80);paused=frame('battle_pause')
+    time.sleep(.25)
+    assert frame('battle_still').tobytes()==paused.tobytes()
+    click(163,185)
+    time.sleep(4.8)
+    choice=frame('battle_pick')
+    time.sleep(.22)
+    assert choice.tobytes()==frame('battle_pick_still').tobytes()
+    click(362,239)
+    assert choice.tobytes()!=frame('battle_reroll').tobytes()
+    click(231,133);hold('D',.33);click(372,110,.3)
+    frame('battle_moving')
+    tap(32);tap('T');hold('A',.7)
+    metrics('running')
+    for i in range(50):tap('R',.018)
+    metrics('50 retries')
+    tap(27);tap(27);tap(9);frame('battle_classic');tap(9);frame('battle_back')
+    metrics('done')
 try:
-    if mode=='stress':stress()
+    if mode in ('battle','audio','marathon'):battle()
+    elif mode=='stress':stress()
     elif mode=='pilot':pilot()
     elif mode=='atomic':atomic()
     elif mode=='profile':profile()

@@ -7,6 +7,7 @@ fn game() -> &'static mut Flight {
 #[no_mangle]
 pub extern "C" fn fresh(i: usize) {
     let f = game();
+    f.classic = true;
     f.course = i % COURSE_COUNT;
     f.mode = MENU;
     f.reset();
@@ -181,4 +182,164 @@ pub extern "C" fn buttons() -> u32 {
     f.mode = MENU;
     hud::cursor(f, 87, 211);
     hud::action_at(f, 87, 211) + hud::action_at(f, 193, 256)
+}
+
+#[no_mangle]
+pub extern "C" fn combat_start(seed: u32, primary: usize, hard: i32, auto: i32, play: i32) {
+    clear_all();
+    let f = game();
+    f.classic = false;
+    f.combat.hard = hard != 0;
+    f.combat.auto = auto != 0;
+    f.combat.loadout = primary % 3;
+    f.seed = seed;
+    if play != 0 {
+        f.action(ACCEPT)
+    }
+}
+#[no_mangle]
+pub extern "C" fn point_at(x: i32, y: i32) -> u32 {
+    let f = game();
+    hud::cursor(f, x, y);
+    hud::action_at(f, x, y)
+}
+#[no_mangle]
+pub extern "C" fn drag(mx: i32, my: i32, n: u32) {
+    let f = game();
+    let input = Input {
+        mx,
+        my,
+        pointer: true,
+        held: 0,
+    };
+    for _ in 0..n {
+        f.tick(&input)
+    }
+}
+#[no_mangle]
+pub extern "C" fn test_card(id: usize) {
+    let b = &mut game().combat;
+    if id < arsenal::CARD_COUNT {
+        b.build.cards[0] = id as u8;
+        b.choose(0);
+    }
+}
+#[no_mangle]
+pub extern "C" fn test_hit() {
+    let b = &mut game().combat;
+    b.hp = 1;
+    b.shield = 0;
+    b.enemy_shots[0] = battle::Pellet {
+        at: battle::O,
+        v: battle::O,
+        ttl: 90,
+    };
+}
+#[no_mangle]
+pub extern "C" fn sound_events() -> u16 {
+    core::mem::take(&mut game().combat.sound_events)
+}
+#[no_mangle]
+pub extern "C" fn mixer_reset() {
+    unsafe {
+        core::ptr::write(addr_of_mut!(MIXER), sfx::Mixer::default());
+    }
+}
+static mut MIXER: sfx::Mixer = unsafe { core::mem::zeroed() };
+#[no_mangle]
+pub unsafe extern "C" fn game_sound(dst: *mut i16, n: usize) {
+    let m = &mut *addr_of_mut!(MIXER);
+    m.begin(sound_events());
+    m.fill(core::slice::from_raw_parts_mut(dst, n));
+}
+#[no_mangle]
+pub extern "C" fn craft_fx(id: u32, age: u8) {
+    let b = &mut game().combat;
+    b.enemies.fill(battle::Foe::default());
+    b.sparks.fill(battle::Burst::default());
+    b.sparks[0] = battle::Burst {
+        at: battle::pt(-78., 0.),
+        kind: id as u8,
+        age,
+        duration: 24,
+        scale: 36,
+        seed: 871,
+    };
+}
+#[no_mangle]
+pub extern "C" fn flight_pose(n: u32, bank: f32) {
+    let b = &mut game().combat;
+    b.heading = battle::circle(n as f32 * math::TAU / 32.);
+    b.bank = bank;
+    b.enemies.fill(battle::Foe::default());
+    b.shield = 0;
+}
+#[no_mangle]
+pub extern "C" fn battle_state(out: *mut u32) {
+    let f = game();
+    let b = &f.combat;
+    let data = [
+        f.mode as u32,
+        b.ticks,
+        b.area,
+        b.wave,
+        b.bosses,
+        b.boss_slot as u32,
+        b.score,
+        b.kills,
+        b.hp as u32,
+        b.max_hp as u32,
+        b.saved as u32,
+        b.energy as u32,
+        b.combo as u32,
+        b.high as u32,
+        b.build.level as u32,
+        b.xp as u32,
+        b.build.need() as u32,
+        b.build.cursor as u32,
+        b.build.cards[0] as u32,
+        b.build.cards[1] as u32,
+        b.build.cards[2] as u32,
+        b.build.rerolls as u32,
+        b.build.rare as u32,
+        b.enemies.iter().filter(|e| e.alive()).count() as u32,
+        b.shots.iter().filter(|e| e.time > 0).count() as u32,
+        b.gems.iter().filter(|e| e.kind > 0).count() as u32,
+        b.auto as u32,
+        b.hard as u32,
+        b.loadout as u32,
+        b.hit_count,
+        b.launch_count,
+        b.made,
+        b.loot_count,
+        b.pulse as u32,
+        b.shield as u32,
+        b.finish as u32,
+        b.sky.x.to_bits(),
+        b.sky.y.to_bits(),
+        f.classic as u32,
+        b.build.bonus as u32,
+        b.fog as u32,
+        b.boss_hp as u32,
+        b.frenzy as u32,
+        b.frenzies as u32,
+        b.nova_count as u32,
+        b.stop as u32,
+        b.build.revived as u32,
+        b.build.count() as u32,
+    ];
+    unsafe {
+        copy_nonoverlapping(data.as_ptr(), out, data.len());
+        for i in 0..arsenal::LIMIT {
+            *out.add(data.len() + i) = b.build.rank[i] as u32;
+        }
+    }
+}
+#[no_mangle]
+pub extern "C" fn linked_count(idx: usize) -> u32 {
+    game().combat.linked_hits[idx % 3]
+}
+#[no_mangle]
+pub extern "C" fn linked_active(idx: usize) -> i32 {
+    game().combat.build.linked(idx % 3) as i32
 }

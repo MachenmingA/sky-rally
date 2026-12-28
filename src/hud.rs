@@ -7,6 +7,12 @@ pub fn action_at(f: &Flight, x: i32, y: i32) -> u32 {
         return 0;
     }
     let inside = |a, b, w, h| x >= a && x < a + w && y >= b && y < b + h;
+    if !f.classic {
+        return crate::battle_ui::action_at(f, x, y);
+    }
+    if f.mode == MENU && inside(294, 240, 186, 30) {
+        return crate::arsenal::SWAP;
+    }
     match f.mode {
         MENU => {
             if inside(17, 148, 82, 44) {
@@ -68,24 +74,32 @@ pub fn action_at(f: &Flight, x: i32, y: i32) -> u32 {
         _ => 0,
     }
 }
-fn hover(f: &Flight, k: u32) -> bool {
+pub(crate) fn hover(f: &Flight, k: u32) -> bool {
     f.mouse_over == k.trailing_zeros() as u8 + 1
 }
 pub fn cursor(f: &mut Flight, x: i32, y: i32) {
     let key = action_at(f, x, y);
+    if !f.classic && f.mode == crate::arsenal::CHOICE {
+        if let Some(i) = crate::arsenal::CARDS
+            .iter()
+            .position(|&action| action == key)
+        {
+            f.combat.build.cursor = i;
+        }
+    }
     f.mouse_over = if key == 0 {
         0
     } else {
         key.trailing_zeros() as u8 + 1
     };
 }
-fn arrow(g: &mut Canvas, x: i32, y: i32, s: i32, c: Ink) {
+pub(crate) fn arrow(g: &mut Canvas, x: i32, y: i32, s: i32, c: Ink) {
     for dy in -5i32..=5 {
         let xx = x + (2 - dy.abs()) * s;
         g.span(xx - 1, xx + 2, y + dy, c);
     }
 }
-fn key(g: &mut Canvas, x: i32, y: i32, s: &str, c: Ink) {
+pub(crate) fn key(g: &mut Canvas, x: i32, y: i32, s: &str, c: Ink) {
     let w = length(s) + 6;
     g.rect(x, y, w, 12, c);
     g.text(x + 3, y, s, INK);
@@ -131,7 +145,16 @@ fn star(g: &mut Canvas, x: i32, y: i32, r: f32, c: Ink) {
         );
     }
 }
-fn button(g: &mut Canvas, f: &Flight, k: u32, x: i32, y: i32, w: i32, label: &str, primary: bool) {
+pub(crate) fn button(
+    g: &mut Canvas,
+    f: &Flight,
+    k: u32,
+    x: i32,
+    y: i32,
+    w: i32,
+    label: &str,
+    primary: bool,
+) {
     let active = primary || hover(f, k);
     let c = if active {
         if primary && hover(f, k) {
@@ -152,7 +175,7 @@ fn button(g: &mut Canvas, f: &Flight, k: u32, x: i32, y: i32, w: i32, label: &st
         if active { INK } else { WHITE },
     );
 }
-fn darken(g: &mut Canvas) {
+pub(crate) fn darken(g: &mut Canvas) {
     let mut map = [0; 256];
     for (v, c) in map.iter_mut().zip(g.bmp.pal.iter()) {
         let luma = ((c >> 16 & 255) * 6 + (c >> 8 & 255) * 11 + (c & 255) * 3) / 20;
@@ -374,7 +397,7 @@ fn gauge(g: &mut Canvas, f: &Flight) {
         }
     }
 }
-fn overlay(g: &mut Canvas, x: i32, y: i32, w: i32, h: i32) {
+pub(crate) fn overlay(g: &mut Canvas, x: i32, y: i32, w: i32, h: i32) {
     g.rect(x - 3, y + 4, w + 6, h + 2, 0);
     g.rect(x - 2, y - 2, w + 4, h + 4, TEAL);
     g.rect(x, y, w, h, INK);
@@ -461,8 +484,17 @@ fn result(g: &mut Canvas, f: &Flight) {
     g.centered(240, 214, "ESC  返回菜单", DIM);
 }
 pub fn draw(g: &mut Canvas, f: &Flight) {
+    if !f.classic {
+        crate::battle_ui::draw(g, f);
+        return;
+    }
     match f.mode {
-        MENU => menu(g, f),
+        MENU => {
+            menu(g, f);
+            g.panel(346, 243, 140, 27, SLOPE, INK);
+            key(g, 359, 250, "TAB", GOLD);
+            g.text(393, 250, "切换空战", WHITE);
+        }
         PLAY => gauge(g, f),
         _ => {
             darken(g);

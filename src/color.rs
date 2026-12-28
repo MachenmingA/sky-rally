@@ -11,6 +11,10 @@ pub const ORANGE: Ink = 8;
 pub const RED: Ink = 9;
 pub const MINT: Ink = 10;
 pub const AQUA: Ink = 11;
+pub const PINK: Ink = 12;
+pub const CYAN: Ink = 13;
+pub const VIOLET: Ink = 14;
+pub const CORAL: Ink = 15;
 pub const SKY: Ink = 16; // 48 sky shades
 pub const SEA: Ink = 64; // 32 water shades
 pub const SUN: Ink = 96; // 8 glow, 4 wave and 4 cloud shades
@@ -55,7 +59,7 @@ fn shades(dst: &mut [u32], start: Ink, colors: [u32; 3]) {
 pub fn palette(p: &mut [u32; 256], theme: usize) {
     p[..16].copy_from_slice(&[
         0x000a1c, 0x081b34, 0x0d3050, 0x135073, 0x94c6ce, 0xfffdf1, 0xfff1cd, 0xffd34e, 0xff8333,
-        0xff4948, 0x62ffcb, 0x29dada, 0x153754, 0x1b6183, 0x207fa0, 0xf2ad64,
+        0xff4948, 0x62ffcb, 0x29dada, 0xff68b0, 0x57eaff, 0xbba1ff, 0xff365b,
     ]);
     let (sky, sea, sun, waves, cloud, mount, land, mist) = match theme {
         1 => (
