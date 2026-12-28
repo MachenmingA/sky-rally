@@ -1,5 +1,73 @@
 # 《逐风》内存与验收记录
 
+## v1.3.0 画质增强
+
+以下为同一台 Windows x64 电脑的实测。游戏是独立 EXE，程序大小、工作集和专用提交量含义不同。工作集包含共享系统组件。两个版本的音效默认开启，可在开始前按 **M** 静音。
+
+| 项目 | 高清版 | 轻量版 |
+| --- | ---: | ---: |
+| EXE 大小 | 393,216 字节（384 KiB） | 289,792 字节（283 KiB） |
+| 内部画布 | 960 × 540 | 480 × 270 |
+| 这台电脑上的默认客户区 | 1920 × 1080 | 1440 × 810 |
+| 静音实机测试 | 九区远征 958.66 秒 | 闪电快战测试 122 秒 |
+| 战斗中专用提交量 | 1,652–1,740 KiB | 1,244–1,336 KiB |
+| 战斗中工作集 | 9,316–9,508 KiB | 8,804–8,828 KiB |
+| 进程峰值工作集 | 9,516 KiB | 8,832 KiB |
+| 独占驻留内存 USS | 1,296–1,344 KiB | 856–900 KiB |
+| CPU 时间相当于单个逻辑核心 | 8.54% | 10.10% |
+| 另测 8 秒，启用音频设备时的工作集 | 14,516–14,620 KiB | 14,044–14,188 KiB |
+
+两版执行的实机航程、窗口尺寸与采样时长不同，表中 CPU 数字不能直接作为相同场景的性能排名。音频设备测量使用专门编译的 `--silent-probe`。保留真实设备、混音与队列，只将提交给设备的样本置零。15 种音效逐一和叠加生成 PCM，最大绝对采样值 16,429，检查了起音、尾音和峰值。未作扬声器听感评测。
+
+- 高清版选定「日冕风暴」、机炮联动寒冰并自动进化。从起飞到检测到通关画面用时 958.66 秒，击落 17,876 架，击破九位首领。实测两版均能进入无尽。首轮高清长测在 366 秒采样时没有取得可用的窗口客户区，以上数据来自随后独立完成的全程测试。
+- 在 1440 × 810 以 1.5 倍显示高清画面时，Windows 抓取静止选牌画面的中间行偶尔出现相邻像素取样差异。默认窗口现优先按物理像素整数缩放。两版均通过静止选牌、暂停、重抽、移动、穿环切换和 50 次重开测试。重开前后专用提交量分别保持在 1,752 KiB 和 1,300 KiB，句柄均为 88 个。自行拖到非整数比例时仍可能看到像素宽窄不一。
+- 高清版采用 8 位整帧和短深度缓冲。轻量版分 15 行绘制，使用固定 64 KiB RLE8 缓冲，容量不足时退回分段提交。测试库的 Screen、Flight、Input 合计分别为 558,672 与 33,072 字节，未计入快照、音频队列、RLE8 存储与 Windows 开销。
+- 三组 [Agent Sprite Forge 素材](art/README.md) 全部通过严格检查，共 87 帧。像素段 47,696 字节，按帧偏移读取，不为每个特效复制帧序列。两版保留 104 个敌机、120 枚己方弹、60 枚敌弹、100 个掉落物、56 个短时特效和 24 条电弧的固定容量。首领击毁只保留一组位置、朝向、外观阶段和剩余时间。
+
+### 战斗与画面
+
+- 在相同种子和操作下，两个版本与各自的完整深度缓冲参考实现各对照 3,308 帧，包括调色板、选择界面、双分支、九片海区、四种轰炸布局和九次二段爆燃。对照 v1.2.0 额外核查 3,310 次战斗状态，末局总分 2,077,884，击落 17,789 架。高清版游戏绘制函数 P50、P95、P99 为 0.954、1.991、2.808 毫秒，未计入窗口缩放与显示。
+- 轻量版另有 735 帧快战和 991 帧远征的 RLE 解码结果与参考实现逐像素相同，最大包 50,292 字节。穿环模式每种画布各对照 464 帧，另检查 2,880 个压缩帧，其中 720 帧执行逐字节还原。
+- 重跑全部 198 局远征平衡测试。99 局解压全部通关，巡航、远征和极限三条航线的时长和击落区间与下方 v1.2.0 表一致。99 局挑战覆盖悬停、直飞、转向、闪避及不同配装。复测 24 种终式和 30 个联动方向。另一次无尽快进至 3,828.1 秒，累计 211,517 次击落、108 位首领，仍在战斗。
+- 预览从实机逻辑与绘制函数直接取帧，剪辑时保留原速与合成音效。960 × 540 画面按最近邻放大两倍，H.264 1920 × 1080、60 fps、2,988 帧，AAC 24 kHz。音视频各 49.8 秒。
+
+### 复测 v1.3.0
+
+构建环境见 [README](README.md)。测试脚本另需 Python 的 Pillow、NumPy。Windows 原生窗口测试还需 pywin32、psutil。常规构建和游玩不依赖测试包。
+
+```powershell
+python build.py
+python build.py --lite
+python build.py --lab
+python build.py --lab --full
+python build.py --lab --hd
+python build.py --lab --hd --full
+python visual_test.py
+python battle_test.py
+python battle_test.py compare
+python battle_test.py endurance
+python voyage_test.py
+python voyage_test.py compare
+python voyage_test.py balance
+python sim.py
+python sim.py compare
+python sim.py compare hd hdref
+python validate_packets.py game 720
+python native_test.py game.exe battle
+python native_test.py game.exe expedition
+```
+
+`visual_test.py` 可额外接收一份 v1.2.0 的 `game.dll` 路径，检查战斗状态是否一致。该库可由旧标签源码执行 `python build.py --lab` 生成。两种分辨率各有自己的参考库，画面按同一尺寸对照。
+
+原生窗口测试只接受脚本同目录的 `game.exe`。轻量版可在独立目录复制 `native_test.py` 与 `lite.exe`，将副本命名为 `game.exe` 并执行 `python native_test.py game.exe marathon`。音频测量在独立源码副本中执行 `python build.py --silent-probe`，再执行 `python native_test.py game.exe audio`。轻量音频探针另加 `--lite` 并按上面的复制步骤运行。静音输出测试版不能作为发布文件。
+
+### 文件摘要
+
+- SkyRally.exe  `d0a34d4f6239faaf45a3d3975ff89457ebb31813a0880da4d11cec4e367cc560`
+- SkyRally-Lite.exe  `8ef6afa74babcc979d899142bb851cde5a64ff075b30311ecc7cdc3d27facbbe`
+
+以下记录与命令分别对应各自的历史版本。
+
 ## v1.2.0 风暴远征
 
 本版 Windows x64 成品为 **206,848 字节（202 KiB）**。SHA-256 为 `5f1d81d42e5678cb8c93c6850ce2ce0cd08a6f95aa511b0a0dae5c01e0eecfad`。

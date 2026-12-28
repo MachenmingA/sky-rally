@@ -1,12 +1,24 @@
 # 逐风 · Sky Rally
 
-驾驶红色小飞机，在俯视角的 2.5D 海岛上对抗机群。飞机会自动瞄准和开火，飞行员负责走位、放脉冲和搭配武器。v1.2.0 新增三条远征航线、七级武器和自由联动。
+驾驶红色小飞机，在 2.5D 像素海岛间穿行。飞机会自动瞄准和开火，你可以专心走位、放脉冲，组合六种武器，挑选分支和终式。
 
-**[下载 Windows x64 游戏](https://github.com/MachenmingA/sky-rally/releases/latest/download/SkyRally.exe)** · [实机战斗预览](https://github.com/MachenmingA/sky-rally/releases/download/v1.2.0/SkyRally-1.2.0.mp4) · [版本记录](CHANGELOG.md) · [内存与测试](PERF.md)
+**[下载高清版](https://github.com/MachenmingA/sky-rally/releases/latest/download/SkyRally.exe)** · [下载轻量版](https://github.com/MachenmingA/sky-rally/releases/latest/download/SkyRally-Lite.exe) · [50 秒实机预览](https://github.com/MachenmingA/sky-rally/releases/download/v1.3.0/SkyRally-1.3.0.mp4) · [前后画质对照](https://github.com/MachenmingA/sky-rally/releases/download/v1.3.0/SkyRally-1.3.0-compare.png) · [版本记录](CHANGELOG.md)
 
-双击 `SkyRally.exe` 即可离线运行。游戏本体 **202 KiB**，包含模型、字形与实时合成的音效。最高分、预选终式和联动偏好保留到关闭游戏。
+![逐风高清版主菜单、锁定轰炸、进化卡和双光束](docs/visuals.png)
 
-![远征战斗、四级路线、联动配置与最终首领](docs/expedition.png)
+## v1.3.0 画质增强
+
+| Windows x64 | 内部画布 | 文件大小 | 适合 |
+| --- | ---: | ---: | --- |
+| [高清版](https://github.com/MachenmingA/sky-rally/releases/download/v1.3.0/SkyRally.exe) | 960 × 540 | 384 KiB | 看清机身、弹道、海岸和爆燃细节 |
+| [轻量版](https://github.com/MachenmingA/sky-rally/releases/download/v1.3.0/SkyRally-Lite.exe) | 480 × 270 | 283 KiB | 降低内存占用，保留同一套玩法和特效 |
+
+任选一个 EXE 即可离线运行。按 **F11** 切换全屏，按 **M** 切换音效。最高分、预选终式和联动偏好保留到关闭游戏。详见[实测与内存](PERF.md)。
+
+- 首领遭到致命一击时，两翼依次爆燃，核心随后炸开，残片落水后激起涟漪。红色敌弹有独立的暗色外圈，机身中心的判定点始终显示在上层。
+- 轰炸预警的金色刻度会随追踪转动。出现红色十字后，落点锁定，立即飞离。首领开火前会预告弹道方向。
+- 新增九种地标与水下鱼影，海面会出现帆船尾迹、反光和浅滩。浮冰水道飘雪，流火海峡有余烬，风暴中心有斜雨。
+- [原创像素素材](art/README.md) 通过 Agent Sprite Forge 的 PixelSpec 和 FX 工具生成。三维飞机、弹道、物理碎片和海面由 Rust 实时绘制。
 
 ## 先来一局
 
@@ -117,10 +129,10 @@ rustup toolchain install stable-x86_64-pc-windows-msvc stable-x86_64-pc-windows-
 
 ```powershell
 python build.py
-python build.py --lab
+python build.py --lite
 ```
 
-第一条生成 `game.exe`，和发行版 `SkyRally.exe` 使用相同设置。执行 `python build.py --lab --full` 可以生成完整帧缓冲和完整深度缓冲的对照测试库。详见[测试步骤与性能记录](PERF.md)。
+两条命令分别生成高清版 `game.exe` 和轻量版 `lite.exe`，对应发布页的 `SkyRally.exe` 与 `SkyRally-Lite.exe`。详见[测试步骤与性能记录](PERF.md)和[美术重建说明](art/README.md)。
 
 ## 文件说明
 
@@ -134,5 +146,5 @@ python build.py --lab
 - `src/hud.rs` 与 `typeface.rs` 负责菜单、文字、抬头显示和操作反馈。
 - `src/win.rs` 提供 Win32 窗口、全屏、刷新与空闲等待。
 - `assets.py` 重建原创飞机模型。`letters.py` 和 `icon.py` 可用 Pillow 重新生成字形、标志和程序图标。字形生成需要 Windows 自带的宋体。日常编译可跳过这三步。
-- 命中效果的设计参考了 [Agent Sprite Forge 的 FX 分层与时间线说明](https://github.com/0x0funky/agent-sprite-forge/blob/6b4e565a14712af701d94acd13cdbbeb1633d14a/skills/codeart2d/references/fx-language.md)。画面与特效在本项目中用 Rust 实时绘制，没有引入外部素材包或运行时依赖。
+- `art/pack.py` 调用 Agent Sprite Forge 烘焙像素图与动画。`src/forge.rs` 读取内嵌数据，`src/breakup.rs` 负责首领击毁演出。
 - `PERF.md` 记录测量结果和复现步骤。测试库与测试脚本均不会链接进正式程序。
