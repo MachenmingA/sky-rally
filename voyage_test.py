@@ -310,8 +310,44 @@ def compare(g,samples=260):
     print('Matched',len(sizes),'expedition frames. Packet bytes max',max(sizes),
         'render ms p50/p95',round(median(timings),3),round(sorted(timings)[int(len(timings)*.95)],3))
 
+def balance_case(params):
+    route,hard,style,build,index=params
+    end,stages=sample(Voyage(),route,index%3,hard,style,31+index*8623,build=build)
+    return (end.mode==WON,end.elapsed/120,end.kills,stages[0][3],
+            stages[-1][3]-stages[-2][3] if len(stages)>1 else 0)
+
+def balance():
+    """Optional complete matrix used in PERF.md. Runs without displaying windows."""
+    from concurrent.futures import ProcessPoolExecutor
+    from statistics import median
+    with ProcessPoolExecutor(max_workers=3) as pool:
+        for route in [3,0,1]:
+            relax=[]
+            runs=[(False,'stay','auto'),(False,'circle','auto'),(False,'circle','random'),
+                  (True,'stay','auto'),(True,'right','auto'),(True,'circle','auto')]
+            if route==0:
+                runs+=[(False,'stay','defense'),(False,'stay','focused'),
+                       (True,'circle','random'),(True,'dodge','focused')]
+            for hard,style,build in runs:
+                series=list(pool.map(balance_case,[(route,hard,style,build,i) for i in range(9)]))
+                wins=sum(r[0] for r in series)
+                print('route',route,'challenge',hard,style,build,'clears',wins,'of',len(series),
+                      'median kills in first/last section',median(r[3] for r in series),
+                      median(r[4] for r in series),flush=True)
+                if not hard:
+                    assert wins==len(series)
+                    relax.extend(series)
+            times=[r[1] for r in relax]
+            kills=[r[2] for r in relax]
+            assert min(times)>600 and max(times)<1800
+            print('Relax',route,len(relax),'seconds',round(min(times),2),round(max(times),2),
+                  'kills',min(kills),max(kills))
+
 if __name__=='__main__':
     g=Voyage()
+    if 'balance' in sys.argv:
+        balance()
+        sys.exit()
     if 'compare' in sys.argv:
         compare(g)
         sys.exit()
