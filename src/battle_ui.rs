@@ -183,107 +183,8 @@ fn hex(g: &mut Canvas, x: i32, y: i32, r: i32, c: Ink) {
         g.span(x - w, x + w + 1, y + j, c);
     }
 }
-fn shape(g: &mut Canvas, x: i32, y: i32, s: i32, rows: &[u16], ink: Ink, hi: Ink) {
-    if g.top > y + 7 * s || g.top + ROWS as i32 <= y - 7 * s {
-        return;
-    }
-    for (i, row) in rows.iter().enumerate() {
-        for j in 0..13 {
-            if row & (1 << (12 - j)) != 0 {
-                let c = if i <= 3 && j > 5 { hi } else { ink };
-                g.rect(
-                    x + (j - 6) * s - s / 2,
-                    y + (i as i32 - 6) * s - s / 2,
-                    s,
-                    s,
-                    c,
-                );
-            }
-        }
-    }
-}
 pub fn icon(g: &mut Canvas, x: i32, y: i32, k: usize, s: i32, c: Ink) {
-    let rows = match k {
-        GUN => [
-            0x008, 0x01c, 0x03c, 0x278, 0x670, 0xe60, 0xccc, 0x19c, 0x339, 0x732, 0x664, 0x4c0,
-            0x080,
-        ],
-        ROCKET => [
-            0x01f, 0x03f, 0x079, 0x0f9, 0x1fe, 0x7fe, 0xffc, 0x1f8, 0x378, 0x638, 0xcd0, 0x980,
-            0x1000,
-        ],
-        ARC => [
-            0x01c, 0x038, 0x078, 0x0f0, 0x1e0, 0x3fe, 0x7fc, 0x038, 0x070, 0x0e0, 0x0c0, 0x180,
-            0x100,
-        ],
-        BLADE => [
-            0x1e0, 0x3f8, 0x31e, 0x407, 0xc03, 0xc41, 0xeee, 0x1046, 0x1806, 0x1c04, 0xf18, 0x3f0,
-            0x1e0,
-        ],
-        WING => [
-            0x040, 0x0e0, 0x0e0, 0x0e0, 0x1f0, 0x3f8, 0xffe, 0x1fff, 0xce6, 0x040, 0x0e0, 0x1f0,
-            0x110,
-        ],
-        ICE => [
-            0x040, 0x248, 0x150, 0x444, 0xe4e, 0x3f8, 0x0e0, 0x3f8, 0xe4e, 0x444, 0x150, 0x248,
-            0x040,
-        ],
-        RAPID => [
-            0x004, 0x00c, 0x19c, 0x39c, 0x73c, 0xe78, 0xcf0, 0x9e0, 0x3c0, 0x780, 0xf00, 0x600,
-            0x400,
-        ],
-        POWER => [
-            0x040, 0x0e0, 0x1f0, 0x3f8, 0x77c, 0xe4e, 0x040, 0x0e0, 0x1f0, 0x3f8, 0x71c, 0x608,
-            0x000,
-        ],
-        MAGNET => [
-            0x70e, 0x70e, 0x000, 0x70e, 0x70e, 0x70e, 0x70e, 0x70e, 0x71e, 0x3fc, 0x1f8, 0x0f0,
-            0x000,
-        ],
-        ARMOR => [
-            0x040, 0x1f0, 0x7fc, 0xf4e, 0xf4e, 0x74e, 0x74e, 0x74c, 0x358, 0x370, 0x1e0, 0x0c0,
-            0x040,
-        ],
-        BLOOM => [
-            0x040, 0x444, 0x6cc, 0x378, 0x1f0, 0xffe, 0x7fc, 0x1f0, 0x378, 0x6cc, 0x444, 0x040,
-            0x000,
-        ],
-        DASH => [
-            0x000, 0x021, 0x067, 0x0ce, 0x19c, 0x338, 0x670, 0xcf0, 0x9e0, 0x3c0, 0x180, 0x000,
-            0x000,
-        ],
-        ECHO => [
-            0x000, 0x220, 0x330, 0x198, 0x0cc, 0x066, 0x033, 0x066, 0x0cc, 0x198, 0x330, 0x220,
-            0x000,
-        ],
-        STORM => [
-            0x000, 0x1e0, 0x3f8, 0x7fc, 0xffe, 0xffe, 0x000, 0x1c0, 0x380, 0x7f0, 0x0e0, 0x180,
-            0x100,
-        ],
-        REACTOR => [
-            0x040, 0x0e0, 0x150, 0x248, 0x444, 0x8e2, 0x11f1, 0x8e2, 0x444, 0x248, 0x150, 0x0e0,
-            0x040,
-        ],
-        CLONE => [
-            0x000, 0x208, 0x71c, 0x71c, 0x1fff, 0x71c, 0x208, 0x040, 0x0e0, 0x0e0, 0x3f8, 0x0e0,
-            0x040,
-        ],
-        SLOW => [
-            0x7fc, 0x7fc, 0x204, 0x30c, 0x198, 0x0f0, 0x060, 0x0f0, 0x198, 0x30c, 0x204, 0x7fc,
-            0x7fc,
-        ],
-        PHOENIX => [
-            0x1001, 0x1803, 0x1c07, 0x1e0f, 0x0f5e, 0x7fc, 0x3f8, 0x1f0, 0x0e0, 0x0e0, 0x1f0,
-            0x040, 0x000,
-        ],
-        PATCH => [
-            0, 0x0e0, 0x0e0, 0x0e0, 0x0e0, 0xffe, 0xffe, 0xffe, 0x0e0, 0x0e0, 0x0e0, 0x0e0, 0,
-        ],
-        _ => [
-            0x040, 0x0e0, 0x0e0, 0x1f0, 0x1fff, 0xffe, 0x7fc, 0x3f8, 0x3f8, 0x77c, 0x63c, 0x408, 0,
-        ],
-    };
-    shape(g, x, y, s, &rows, c, WHITE);
+    crate::forge::badge(g, k, x, y, s, c == DIM);
 }
 pub fn tab(g: &mut Canvas, x: i32, y: i32, code: &str, s: &str, col: Ink) {
     key(g, x, y, code, col);
@@ -326,9 +227,15 @@ fn menu(g: &mut Canvas, f: &Flight) {
             1,
             if active { WHITE } else { DIM },
         );
-        icon(g, x + 29, 145, i, 2, if active { c } else { DIM });
+        icon(g, x + 29, 145, i, 2, hue(i));
+        if !active {
+            g.span(x + 5, x + 19, 160, NAVY);
+            g.span(x + 20, x + 24, 160, TEAL);
+        }
         if active {
-            g.rect(x + 2, 161, 45, 3, c)
+            g.rect(x + 2, 161, 45, 3, c);
+            g.span(x + 6, x + 30, 128, PAPER);
+            g.spark(x + 46, 132, 2, WHITE);
         }
     }
     g.panel(15, 168, 165, 18, 0.18, INK);
@@ -344,6 +251,10 @@ fn menu(g: &mut Canvas, f: &Flight) {
         0.22,
         if hover(f, START) { PAPER } else { GOLD },
     );
+    g.span(25, 184, 191, PAPER);
+    for x in [156, 162, 168] {
+        g.panel(x, 211, 3, 8, 0.28, ORANGE);
+    }
     for j in -6i32..=6 {
         g.span(32, 44 - j.abs() * 2, 206 + j, INK);
     }
@@ -446,6 +357,20 @@ fn top(g: &mut Canvas, f: &Flight) {
             TEAL
         };
         g.panel(9 + n * w, 10, w - 1, 6, 0.20, c);
+        if n < b.hp as i32 {
+            g.span(
+                10 + n * w,
+                8 + (n + 1) * w,
+                10,
+                if b.flash > 0 { PAPER } else { HAZARD + 7 },
+            );
+            g.span(
+                9 + n * w,
+                8 + (n + 1) * w,
+                15,
+                if b.flash > 0 { ORANGE } else { SCARLET + 2 },
+            );
+        }
     }
     g.text(10, 17, "LV", MINT);
     g.number(24, 19, b.build.level as u32, 2, 1, WHITE);
@@ -1083,7 +1008,7 @@ fn card(g: &mut Canvas, b: &Battle, idx: usize, focus: bool) {
     let rare = b.build.rare && (BASE..LIMIT).contains(&id);
     let x = 18 + 151 * idx as i32;
     let y = if focus { 49 } else { 54 };
-    if y >= g.top + ROWS as i32 || y + 166 < g.top {
+    if y - 4 >= g.top + ROWS as i32 || y + 166 < g.top {
         return;
     }
     let c = if awaken {
@@ -1099,6 +1024,24 @@ fn card(g: &mut Canvas, b: &Battle, idx: usize, focus: bool) {
     g.rect(x, y, 141, 160, edge);
     g.rect(x + 2, y + 2, 137, 156, if focus { NAVY } else { INK });
     g.rect(x + 3, y + 3, 135, 69, if rare { PURPLE + 1 } else { INK });
+    // Instrument markings flank the badge, leaving the text well clear.
+    for s in [-1, 1] {
+        let accent = if rare { PURPLE + 4 } else { TEAL };
+        for j in 0..4 {
+            let dx = s * (34 + j * 5);
+            g.linei(
+                cx + dx,
+                y + 63,
+                cx + dx + s * 7,
+                y + 50,
+                if j == 0 { accent } else { NAVY },
+            );
+        }
+        g.linei(cx + s * 34, y + 46, cx + s * 62, y + 46, accent);
+        g.linei(cx + s * 57, y + 46, cx + s * 64, y + 39, accent);
+        g.dot(cx + s * 64, y + 39, c);
+        g.span(cx + s * 47 - 9, cx + s * 47 + 9, y + 44, NAVY);
+    }
     g.rect(x + 7, y + 7, 18, 16, if focus { PAPER } else { c });
     g.number(x + 11, y + 8, idx as u32 + 1, 1, 2, INK);
     if link {
@@ -1136,7 +1079,27 @@ fn card(g: &mut Canvas, b: &Battle, idx: usize, focus: bool) {
     hex(g, cx, y + 40, 28, c);
     hex(g, cx, y + 40, 26, INK);
     hex(g, cx, y + 40, 22, if rare { PURPLE + 2 } else { NAVY });
+    for s in [-1, 1] {
+        g.linei(cx, y + 12, cx + s * 23, y + 26, PAPER);
+        g.linei(cx, y + 68, cx + s * 23, y + 54, c);
+        g.linei(
+            cx + s * 20,
+            y + 29,
+            cx + s * 20,
+            y + 36,
+            if rare { VIOLET } else { TEAL },
+        );
+        g.linei(
+            cx + s * 20,
+            y + 44,
+            cx + s * 20,
+            y + 51,
+            if rare { VIOLET } else { TEAL },
+        );
+    }
     icon(g, cx, y + 40, id, 2, c);
+    g.span(x + 7, x + 134, y + 72, TEAL);
+    g.span(cx - 10, cx + 11, y + 72, c);
     if awaken {
         g.spark(cx - 18, y + 25, 4, WHITE);
         g.spark(cx + 16, y + 57, 3, GOLD);
@@ -1150,7 +1113,12 @@ fn card(g: &mut Canvas, b: &Battle, idx: usize, focus: bool) {
     let dots = if id >= LIMIT { 1 } else { cap(id) } as i32;
     for j in 0..dots {
         let color = if j < step as i32 { c } else { TEAL };
-        g.rect(cx - dots * 8 + j * 16 + 2, y + 96, 12, 3, color);
+        let mark = cx - dots * 8 + j * 16 + 2;
+        g.rect(mark, y + 96, 12, 3, color);
+        if j + 1 == step as i32 {
+            g.span(mark, mark + 12, y + 96, PAPER);
+            g.span(mark + 4, mark + 8, y + 100, c);
+        }
     }
     let (line1, line2) = b.build.upgrade_text(id);
     g.centered(cx, y + 106, line1, WHITE);
@@ -1181,7 +1149,14 @@ fn card(g: &mut Canvas, b: &Battle, idx: usize, focus: bool) {
         g.centered(cx, y + 142, footer, if focus { INK } else { WHITE });
     }
     if focus {
-        for (sx, sy) in [(x, y), (x + 140, y), (x, y + 159), (x + 140, y + 159)] {
+        for (sx, sy, dx, dy) in [
+            (x, y, 1, 1),
+            (x + 140, y, -1, 1),
+            (x, y + 159, 1, -1),
+            (x + 140, y + 159, -1, -1),
+        ] {
+            g.linei(sx - 2 * dx, sy - 2 * dy, sx + 12 * dx, sy - 2 * dy, c);
+            g.linei(sx - 2 * dx, sy - 2 * dy, sx - 2 * dx, sy + 12 * dy, c);
             g.spark(sx, sy, 3, WHITE);
         }
     }

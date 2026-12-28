@@ -1,0 +1,942 @@
+{
+  "schema": "codeart2d.pixelspec.v1",
+  "name": "armory",
+  "canvas": [
+    32,
+    32
+  ],
+  "anchor_px": [
+    16,
+    16
+  ],
+  "palette": {
+    "k": "#091831",
+    "K": "#000a1c",
+    "n": "#0d3050",
+    "t": "#135073",
+    "g": "#94c6ce",
+    "w": "#fffdf1",
+    "W": "#fff1cd",
+    "y": "#ffd34e",
+    "o": "#ff8333",
+    "r": "#ff4948",
+    "m": "#62ffcb",
+    "c": "#29dada",
+    "p": "#ff68b0",
+    "C": "#57eaff",
+    "v": "#bba1ff",
+    "R": "#ff365b",
+    "a": "#511730",
+    "b": "#e32325",
+    "G": "#8ffff4",
+    "d": "#50607c",
+    "D": "#0a192e",
+    "l": "#14688b",
+    "B": "#225bb6",
+    "J": "#ffb91b",
+    "q": "#9b3923",
+    "M": "#c6dedb",
+    "s": "#5ad1fa",
+    "i": "#5b4dbd",
+    "f": "#2c2771",
+    "h": "#ca4186",
+    "z": "#17877b",
+    "L": "#d9fffb"
+  },
+  "poses": {
+    "cannon": [
+      ".",
+      ".",
+      "........................W",
+      "........................W",
+      "........................W",
+      "...................y.WWWWWWW",
+      "................ywy.....W",
+      ".............yywwwy.....W",
+      "............wwwwyy......W",
+      "...........wwwyyyy........y",
+      "..........wwwyyyy......ywy",
+      ".........wowyyyy....yywwwy",
+      "........wwwoyyy....wwwwyy",
+      ".......wwwyyoy....wwwyyyy",
+      "......wwqyyyy....wwwyyyy",
+      ".....wwqqqyy....wowyyyy",
+      "....wwwyqqq....wwwoyyy",
+      "...gwwyyyqqq..wwwyyoy",
+      "....gWyyy.q..wwqyyyy",
+      "...oogWy..o.wwqqqyy",
+      "...ooogW.o.wwwyqqq",
+      "....oo..o.gwwyyyqqq",
+      "....o..o...gWyyy.q",
+      "......o...ooyWy",
+      ".....o....oyogW",
+      "....o.....yoo",
+      ".........y.o",
+      "........y",
+      ".......y",
+      ".",
+      ".",
+      "."
+    ],
+    "missiles": [
+      ".",
+      ".",
+      ".",
+      "............................r",
+      "........................WWWrr",
+      "....................WWWWrrrrr",
+      ".................rWWrrrrrrrr",
+      "................wwwrrrrrrrrr",
+      "...............wwwMMrrrrrrrr",
+      "..............wwwMMMMMrrrrrr",
+      "..............wwMkkkMMMrrrrr",
+      "..........boowwwklllkMMMrrrr",
+      ".....bbboooowwwklwlllkMMMrr",
+      ".....oooooowwwMkllCllkMMdrr",
+      ".....ooooowwwMMklllllkddddr",
+      ".....ooooowwMMMMklllkddddd",
+      ".....oooowwwMMMMMkkkddddd",
+      ".....obbwwwMMMMMMMddddd",
+      "......bMMbMMMMMMMddddd",
+      ".......dbbbMMMMMdddddb",
+      "....o...dbbbMMMdddddbb",
+      "....oo..ddbbbbdddddobb",
+      "...oooooyddMbbbddooobb",
+      "...oooowyydddbbbboobbb",
+      "...ooyyyyoodddbbboobb",
+      "..ooyyyoo......bbobb",
+      "..o.oyo........bbbb",
+      "...ooo..........bb",
+      "...o............b",
+      ".",
+      ".",
+      "."
+    ],
+    "arc": [
+      ".",
+      ".",
+      ".",
+      "..................wwwwwwww",
+      ".................wCCCCCCC",
+      ".............lllwCCCCCCCss",
+      "........C..ll...wCCCCCCCB",
+      "......CC..l....wCCCCCCCBBBB",
+      ".....C..ll....wCCCCCCCBBBCBB",
+      "....C...l....wCCCCCCCBBBCwCB",
+      "....C..l....wCCCCCCCCB.BBCBB",
+      "....BBB.....wCCCCCCCB...BBB",
+      "...BBCBB...wCCCCCCCCCCCCC.l",
+      "...BCwCB..wCCCCCCCCCCCCC...l",
+      "...BBCBB.wCCCCCCCCCCCCCBB..l",
+      "....BBB..wCCCCCCCCCCCCBB...l",
+      ".....l..wCGGGGGGGGGGCBB....l",
+      ".....l.wwwwwwwCCCCGCBB.....s",
+      ".....l..sBBBBCCCCGCBB......s",
+      ".....l.sssssCCCCCGBB.......s",
+      "......l.....CCCCGCB.......ls",
+      "......l.....CCCGCB......BBBs",
+      ".......BBB..CCGCBB.....BBCBB",
+      "......BBCBBCCCGBB......BCwCB",
+      "......BCwCBCCGBB......sBBCBB",
+      "......BBCBBCCBB......sl.BBB",
+      ".......BBBCCBB......ll",
+      "..........CBBlllllll",
+      "..........BB",
+      "..........B",
+      ".",
+      "."
+    ],
+    "blades": [
+      ".",
+      ".",
+      ".",
+      ".",
+      "..........ppp",
+      "........ppwwwppp",
+      "......ppwwhhhhwwpp",
+      "....wpwwhhhhhhhh.w",
+      "....wphhhhhhhh.......wpp",
+      "....wphhhhhhh.......wwwwpp",
+      "....wphhhhhhh.kkkkkwwwhhwwpp",
+      ".....phhhhhhhkiiiiikwhhhhhhwppw",
+      ".....wphhhhhkiWiiiiikhhhhhhhhpw",
+      ".....wphhhhkiWipppiiikhhhhhhhpw",
+      ".....wphhhkiWipwwwpiiikhhhhhhpw",
+      ".....wpwwwkiipwwwwwpiikhhhhhhpw",
+      "..........kiipwwwwwpiik.hhhhhpw",
+      "..........kiipwwwhwpiik.hhhhhpw",
+      "..........kiiipwwwpiiik..hhhwpw",
+      "...........kiiipppiiik...hhwpw",
+      "......wp....kiiiiiiik....wpp",
+      "......wph....kiiiiikw...wpw",
+      "......wphh...hkkkkkww...pw",
+      ".......phhhhhhhhhhhww",
+      ".......wphhhhhhhhhhhww",
+      ".......wphhhhhhhhhhwpw",
+      ".......wpwhhhhhhhhwpw",
+      ".........ppwhhhhwwpw",
+      "..........wpwhhwpp",
+      "............ppwpw",
+      ".............wpw",
+      "."
+    ],
+    "escort": [
+      ".",
+      ".",
+      "................w",
+      "................w",
+      "...............wzm",
+      "...............wzz",
+      "........m......www......m",
+      ".......m......wmwwm......m",
+      "......m.......wmwwm.......m",
+      ".....m........wmwwz........m",
+      "....m........wmmwwzm........m",
+      "....m........wmkkkzm........m",
+      "....m........wmkCkzm........m",
+      "....m.......wmkkCkkzm.......m",
+      "....m.......wmkmwwkzm.......m",
+      "...........wmkkmCwkkmm",
+      ".........wwmmmmmwwzzzzmm",
+      "........wmmmmmmmwwzzzzzmm",
+      ".......wmmmmmmmmwwzzzzzzzm",
+      ".....wwmmmmmmmmmwwzzzzzzzzz",
+      "....wmmmmmmmmmmmzzzzzzzzzzzzm",
+      "...wmmmmmmmmmmmmzzzzzzzzzzzzzz",
+      "...mmmmmmmm..mmmzzzz..zzzzzzzz",
+      "...mmmm.C....CmmzzzC....C.zzzz",
+      "...m...C.....Cmm.zzC...C.....z",
+      ".......C....Cmm...Czz..C",
+      "............Cm....Czz",
+      "............C.....C.z",
+      ".",
+      ".",
+      ".",
+      "."
+    ],
+    "frost": [
+      ".",
+      ".",
+      ".",
+      "..............BCwB",
+      "..............BCCB",
+      "............G.BCCB",
+      "...........GGGBCCB.G",
+      "......B.GG..GGGGCBGGG.GG",
+      ".....CBBGG....GGGGGG..GG..B",
+      "....CwCCGG....BGsG....GGBBCw",
+      "....BBCCCGGB..sssss..GGBCCCC",
+      "......BCCGGBssssGssssGGCCCBBB",
+      ".......BGGsssssGCGGssssGCBB",
+      ".......GGGsssCGGwGGCGssGGG",
+      ".....GGGG.ssGGCCwCCGGssBGGG",
+      "......G...ssGGCwwwCGGss..GGGG",
+      ".....G....ssCwwwwwwwCss....G",
+      "....GGGG..ssGGCwwwCGGss...G",
+      "......GGGBssGGCCwCCGGss.GGGG",
+      ".......GGGsssCGGwGGCsssGGG",
+      ".....BBCCGsssssGCGsssssGGBB",
+      ".....CCCBBGGssssGssss.GGCCBBB",
+      ".....wBBB.GG..sssss...GGBCCwB",
+      "......B..GG....GsGB....GGBBC",
+      ".........GG..GGGGGG....GG..B",
+      ".........GG.GGGBCGGGG..GG",
+      ".............G.BCCBGGG",
+      "...............BCCB.G",
+      "...............BCCB",
+      "...............BwCB",
+      ".",
+      "."
+    ],
+    "magazine": [
+      ".",
+      ".",
+      ".",
+      ".......................o",
+      "......................ooo",
+      "......................ooo",
+      "...............o.....oWooo",
+      "..............ooo....ooooo",
+      "..............ooo...ooooooo",
+      ".......o.....oWooo..CGGCCll",
+      "......ooo....ooooo..CGGCCll",
+      "......ooo...ooooooo.CGGCCll",
+      ".....oWooo..CGGCCll.CGGCCll",
+      ".....ooooo..CGGCCll.CGGCCll",
+      "....ooooooo.CGGCCll.CGGCCll",
+      "....CGGCCll.CGGCCll.nnnnnnl",
+      "....CGGCCll.CGGCCll.nnnnnnl",
+      "....CGGCCll.CGGCCll.CGGCCll",
+      "....CGGCCll.nnnnnnl.lllllll",
+      "....CGGCCll.nnnnnnl",
+      "....CGGCCll.CGGCCll",
+      "....nnnnnnl.lllllll......s",
+      "....nnnnnnl...........ssss",
+      "....CGGCCll.........sss",
+      "....lllllll......ssss",
+      "..............ssss",
+      "...........ssss",
+      ".........sss",
+      "......ssss",
+      "......s",
+      ".",
+      "."
+    ],
+    "shell": [
+      ".",
+      ".",
+      ".",
+      ".",
+      ".................q",
+      "................qqq",
+      "......y.......owoooqq",
+      "......y......oowooooq",
+      "......y......owyyoooq",
+      "...yyyyyyy...oyyyoooq",
+      "......y.....qoyyyoooq",
+      "......y.....qoyyyoooq",
+      "......y......oyyyoooq",
+      ".............ooooooo",
+      "..........wwwwwwwwwwddd",
+      "..........wwwwwwwwwwddd",
+      "..........ddddddddddddd",
+      "..........yWWWyyyyyyyqq..y",
+      "..........yWWWyyyyyyyqq..y",
+      "..........yWWWyyyyyyyqqyyyyy",
+      "..........yWWWyyyyyyyqq..y",
+      "..........yWWWyyyyyyyqq..y",
+      "..........yWWWyyyyyyyqq",
+      "..........yWWWyyyyyyyqq",
+      "..........yyyyyyyyyyyqq",
+      ".........WWWWWWWWWWWWWoo",
+      ".........ooooooooooooooo",
+      ".........ooooooooooooooo",
+      ".",
+      ".",
+      ".",
+      "."
+    ],
+    "tractor": [
+      ".",
+      ".",
+      ".",
+      ".",
+      ".",
+      ".....MwwwwM...........MwwwwM",
+      ".....MwwwwM......WWWW.MwwwwM",
+      ".....MwwwwM.....Wyyy..MwwwwM",
+      ".....MMMMMM....Wyyy...MMMMMM",
+      ".....MMMMMM...Wyyyy...MMMMMM",
+      ".....pppphh...Wyyyyyy.pppphh",
+      ".....pppphh..Wyyyyyy..pppphh",
+      ".....pppphh.WWWWyyy...pppphh",
+      ".....pppphh....yy.....pppphh",
+      ".....pppphh...yy......pppphh",
+      ".....pppphh...y.......pppphh",
+      ".....hhhppp..y........ppphhh",
+      "......hhppp...........ppphh",
+      "......hhhppp.........ppphhh",
+      ".......hhppppp.....ppppphh",
+      "........hhppppppppppppphh",
+      "........hhhhppppppppphhhh",
+      "..........hhhhppppphhhh",
+      "...........hhhhhhhhhhh",
+      ".............hhhhhhh",
+      ".",
+      ".",
+      ".",
+      ".",
+      ".",
+      ".",
+      "."
+    ],
+    "armor": [
+      ".",
+      ".",
+      ".",
+      "................z",
+      ".............zzzzzzz",
+      "...........zzzzwmzzzzz",
+      "........zzzzwwwwmmmmzzzzz",
+      ".....zzzzzwwwmmmnmmmmmmzzzzz",
+      ".....zzwwwwmmnnnnnnnmmmmmmzz",
+      ".....zzwmmmnnnnnznnnnnmmmmzz",
+      ".....zzmnnnnnzzwwwzznnnnnmzz",
+      ".....zzmnnzzzzzwwwzzzzznnmzz",
+      ".....zzmnnzzzzzwwwzzzzznnmzz",
+      "......zmnnzzzzzwwwzzzzznnmz",
+      "......zzmnzwwwwwwwwwwwznmzz",
+      "......zzmnnwwwwwwwwwwwnnmzz",
+      "......zzmnnwwwwwwwwwwwnnmzz",
+      "......zzmnnzzzzwwwzzzznnmzz",
+      "......zzmnnzzzzwwwzzzznnmzz",
+      "......zzmmnnzzzwwwzzznnmmzz",
+      ".......zzmmnzzzwwwzzznmmzz",
+      ".......zzmmnnzzzzzzznnmmzz",
+      "........zzmmnnnzzznnnmmzz",
+      ".........zmmmnnnznnnmmmz",
+      ".........zzmmmmnnnmmmmzz",
+      "..........zzzmmmnmmmzzz",
+      "............zzmmmmmzz",
+      ".............zzzmzzz",
+      "...............zzz",
+      "................z",
+      ".",
+      "."
+    ],
+    "detonate": [
+      ".",
+      ".",
+      "................b",
+      "................b........o",
+      "................b........o",
+      "...............ybb.....ooooo",
+      ".....ob........yob.......ob",
+      ".....o.bb.....yyyb......bo",
+      "...oooooyb....ywyb....ybbb",
+      ".....o..byyb..ywyob.yybbb",
+      ".....o...yyybyywyybyyybb",
+      ".........byyyyywyyyyybbb",
+      "..........yyyywwwyyyybb",
+      "..........byyywwwyyybbb",
+      "........yyyyyywwwyyyyyy",
+      ".....yyywwwwwwwwwwwwwwwyyy",
+      "..bbbbooyyyyyywwwyyyyyyoooobbbb",
+      ".......bbboyyywwwyyyooobbb",
+      "..........yyyywwwyyyyb",
+      "..........yyyyywyyyyybb",
+      ".........yyybyywyybyyyb..o",
+      ".........yybbbywyobbyybb.o",
+      "........ybbbb.ywyob.bbyooooo",
+      "........bobb..yyyob..bbbbo",
+      ".......bbo.....yob.....bbo",
+      ".......ooooo...yob......bb",
+      "......b..o.....bob........b",
+      ".........o.....bbb",
+      "................b",
+      "................b",
+      "................b",
+      "."
+    ],
+    "engine": [
+      ".",
+      ".",
+      ".",
+      ".",
+      "............wwwwwwwwwwwwwwwwwC",
+      "..........wwCCCCCCCCCCCCCCCCC",
+      ".........wCCCCCCCCCCCCCCCCC",
+      ".......wwCCCCCCCCCCCCCCCCC",
+      "......wCCCCCCCCCCCCCCCCC",
+      "....wwCCCCCCCCCCCCCCCCC",
+      "...wCCCCCCCCCCC..wwwwwwwwwwwwm",
+      ".......C.......wwmmmmmmmmmmmm",
+      "..............wmmmmmmmmmmmm",
+      "............wwmmmmmmmmmmmm",
+      "...........wmmmmmmmmmmmm",
+      ".........wwmmmmmmmmmmmm",
+      "........wmmmmmmmmm....wwwwwwws",
+      "............m.......wwsssssss",
+      "...................wsssssss",
+      ".................wwsssssss",
+      "................wCssssss",
+      "..............wCCCsssss",
+      ".............CCCssss",
+      "...........CCC...s",
+      ".........CCC",
+      ".......CCC",
+      ".......C",
+      ".",
+      ".",
+      ".",
+      ".",
+      "."
+    ],
+    "echo": [
+      ".",
+      ".",
+      ".",
+      ".",
+      ".",
+      "...iviiii......iviiii",
+      "...vwviiii.....vwviiii",
+      "..vvvwiiii....vvvwiiii",
+      "...vvwviiii....vvwviiii",
+      "...vvvwviiii...vvvwviiii",
+      "....vvvwiiiii...vvvwiiiii",
+      ".....vvvwiiii....vvvwiiii",
+      "......vvwviiii....vvwviiii",
+      "......vvvwviiii...vvvwviiii",
+      ".......vvvwiiiii...vvvwiiiii",
+      "........vvwviiii....vvwviiii",
+      "........vvvwiiiii...vvvwiiiii",
+      "........vvvviiii....vvvviiii",
+      ".......vvvviiiii...vvvviiiii",
+      "......vvvvviiii...vvvvviiii",
+      "......vvvviiii....vvvviiii",
+      ".....vvvviiii....vvvviiii",
+      "....vvvviiiii...vvvviiiii",
+      "...vvvvviiii...vvvvviiii",
+      "...vvvviiii....vvvviiii",
+      "..vvvviiii....vvvviiii",
+      "...vvviiii.....vvviiii",
+      "...iviiii......iviiii",
+      ".",
+      ".",
+      ".",
+      "."
+    ],
+    "signal": [
+      ".",
+      ".",
+      ".",
+      "..............vvvvv",
+      ".............vvvvvvv",
+      "............vvvwvvvvvvvvv",
+      "........vvvvvvwwwvvvvvvvvv",
+      ".......vvvivvwwwvvvvvvvvvvv",
+      "......vvwwwwwwwvvvvvvvvvvvvv",
+      ".....vvwwwwwwwvvivvvvvvvvvvvi",
+      "....ivwwwviiivvvivvvvvvvvvvvi",
+      "....ivvwvviiiivvwwwwwwvvvvvii",
+      "....iivvvvvvvvvwCCCCCvvvvviii",
+      "....iivvvvvvvvvwCCCCCvvvvviii",
+      "....iivvvvvvvvwCCCCCvvvvvvii",
+      ".....ivvvvvvvwCCCCCvvvvvvvi",
+      "......vvvvvvwCCCCCvvvvvvvv",
+      ".......iiiiiwCCCCC..iiiii",
+      "........iiiwCCCCCCCCCC",
+      "..........wCCCCCCCCCC",
+      "..........wCCCCCCCCC",
+      ".........wwwwwCCCCC",
+      ".............CCCCC",
+      ".............CCCC",
+      "............CCCCC",
+      "............CCCC",
+      "............CCC",
+      "............CC",
+      "...........CC",
+      "...........C",
+      ".",
+      "."
+    ],
+    "reactor": [
+      ".",
+      ".",
+      ".",
+      "................i",
+      "..............iiiii",
+      "............iiiGGiiii",
+      "...........iiivGGvviii",
+      ".........iiivvfGGffvviii",
+      ".......iiivvfffGGffffvviii",
+      ".....iiivvvffffGGfffffvvviii",
+      ".....ivvvfffffiGGiifffffvvvi",
+      ".....ivfffffiiiGGiiiifffffvi",
+      ".....ivfffiiiiippppiiiifffvi",
+      ".....ivfffiiipppwppppiifffvi",
+      ".....ivfffiipwwwwwwwpiifffvi",
+      ".....ivfffiipwwwwwwwpiifffvi",
+      ".....ivfffiipwwwwwwwpiifffvi",
+      ".....ivfffiiGwwwwwwwpiifffvi",
+      ".....ivfffiGGGwwwwwwpGifffvi",
+      ".....ivffGGGipppwpppGGGfffvi",
+      ".....ivfGGGiiiipppiiiiGGGfvi",
+      ".....iGGGfffiiiipiiiiffGGGvi",
+      ".....ivGvfffffiiiiifffffvGGG",
+      ".......ivvvfffffifffffvvviG",
+      "........iivvfffffffffvvii",
+      "..........iivvfffffvvii",
+      "...........iiivvfvviii",
+      ".............iiiviii",
+      "..............iiiii",
+      "................i",
+      ".",
+      "."
+    ],
+    "clone": [
+      ".",
+      ".",
+      ".",
+      "................p",
+      "................p",
+      "................p",
+      ".............ppppppp",
+      "................p",
+      "................p",
+      "................p",
+      ".......................w",
+      ".........W.............w",
+      ".........W............wwi",
+      "........WWh...........wwi",
+      "........WWh...........wwi",
+      "........WWh..........wkCkv",
+      ".......WkCkp.........wkwki",
+      ".......Wkwkh........wkkCkkv",
+      "......WkkCkkp......wvvvwiiiv",
+      ".....WpppWhhhp....wvvvvwiiiiv",
+      "....WppppWhhhhp..wvvvvviiiiiii",
+      "...Wppppphhhhhhhwvvvvvviiiiiiii",
+      "..Wpppppphhhhhhhv....vviii....i",
+      "..p....pphhh....h....vv.ii",
+      ".......pp.hh.........v...i",
+      ".......p...h",
+      ".",
+      ".",
+      ".",
+      ".",
+      ".",
+      "."
+    ],
+    "stasis": [
+      ".",
+      ".",
+      ".",
+      ".",
+      ".............BBBBBBB",
+      "...........BBBBBBBBBBB",
+      ".........BBBBnnnnnnnBBBB",
+      "........BBBnnnnnwnnnnnBBB",
+      ".......BBGGGGGGGGGGGGGGGBB",
+      "......BBBGGGGGGGGGGGGGGGBBB",
+      "......BBnnwnccwwwwwccnwnnBB",
+      ".....BBnnnnncccccccccnnnnnBB",
+      ".....BBnnnnnncccccccnnnnnnBB",
+      "....BBnnnnnnnncccccnnnnnnnnBB",
+      "....BBnnnnnnnnncccnnnnnnnnnBB",
+      "....BBnnnnnnnnncccnnnnnnnnnBB",
+      "....BBnwnnnnnnnnwnnnnnnnnwnBB",
+      "....BBnnnnnnnnncccnnnnnnnnnBB",
+      "....BBnnnnnnnnncccnnnnnnnnnBB",
+      "....BBnnnnnnnncccccnnnnnnnnBB",
+      ".....BBnnnnnncccccccnnnnnnBB",
+      ".....BBnnnnncccccccccnnnnnBB",
+      "......BBnnwnccwwwwwccnwnnBB",
+      "......BBBnncccccccccccnnBBB",
+      ".......BBGGGGGGGGGGGGGGGBB",
+      "........BGGGGGGGGGGGGGGGB",
+      ".........BBBBnnnnnnnBBBB",
+      "...........BBBBBBBBBBB",
+      ".............BBBBBBB",
+      ".",
+      ".",
+      "."
+    ],
+    "phoenix": [
+      ".",
+      ".",
+      "...y",
+      "..yyy.......................yo",
+      "...yyy.....................yyy",
+      "...oyyy...................yyyo",
+      "....oyy..................yyyo",
+      "...yoyyy.................yyoo",
+      "..yyyoyyy...........W...yyyoyo",
+      "...yyyoyyy.....WWWWW...yyyoyyy",
+      "....yyyoyyy....WWWWW..yyyoyyy",
+      "....oyyyoyyy..WWWWW..yyyoyyyo",
+      "...yooyyyoyyy.WWrWW.yyyoyyyoo",
+      "..yyyooyyyoyyWWWWW.yyyoyyyooyo",
+      "...yyyooyyyoyWWWWWWyyoyyyooyyy",
+      "....yyyyoyyyWWWWWWWyoyyyooyyy",
+      "....ooyyyoyyWWWWWWWWyyyoyyyyo",
+      "....oooyyyoyyWWWWWWWWyoyyyooo",
+      "....ooooyyyoyWWWWWWWWoyyyoooo",
+      ".....ooooyyyoWWWWWWWoyyyoooo",
+      ".....oooooyyyWWWWWWWyyyooooo",
+      ".......ooooyyyWWWWWWyyoooo",
+      ".........ooooyWWWWWyyooo",
+      "..........ooooWWWWWoooo",
+      "............oooWWWWoo",
+      "...............WWW",
+      "...............WWW",
+      "...............WWW",
+      "................W",
+      "................W",
+      ".",
+      "."
+    ],
+    "medkit": [
+      ".",
+      ".",
+      ".",
+      ".............zzzzzzz",
+      "..........zzzmmmmmmmzzz",
+      ".........zzmmmmmmmmmmmzz",
+      "........zzmmmmnnnnnmmmmzz",
+      ".......zmmmmnnnnnnnnnmmmmz",
+      "......zzmmnnnwwwwwwnnnnmmzz",
+      ".....zzmmnnnnwwwwwwnnnnnmmzz",
+      "....zzmmmnnnnwwwwwwnnnnnmmmzz",
+      "....zzmmnnnnnwwwwwwnnnnnnmmzz",
+      "....zmmmwwwwwwwwwwwwwwwwnmmmz",
+      "...zzmmnwwwwwwwwwwwwwwwwnnmmzz",
+      "...zzmmnwwwwwwwwwwwwwwwwnnmmzz",
+      "...zzmmnwwwwwwwwwwwwwwwwnnmmzz",
+      "...zzmmnwwwwwwwwwwwwwwwwnnmmzz",
+      "...zzmmnwwwwwwwwwwwwwwwwnnmmzz",
+      "...zzmmmnnnnnwwwwwwnnnnnnmmmzz",
+      "...zzzmmnnnnnwwwwwwnnnnnnmmzzz",
+      "....zzmmmnnnnwwwwwwnnnnnmmmzz",
+      "....zzzmmnnnnwwwwwwnnnnnmmzzz",
+      "....zzzzmmnnnwwwwwwnnnnmmzzzz",
+      ".....zzzmmmmnnnnnnnnnmmmmzzz",
+      "......zzzzmmmmnnnnnmmmmzzzz",
+      ".......zzzzmmmmmmmmmmmzzzz",
+      "........zzzzzmmmmmmmzzzzz",
+      ".........zzzzzzzzzzzzzzz",
+      "..........zzzzzzzzzzzzz",
+      ".............zzzzzzz",
+      ".",
+      "."
+    ],
+    "rage": [
+      ".",
+      ".",
+      ".",
+      "................W",
+      "...............WyW",
+      "..............WyyyW",
+      ".............WyyyyyW",
+      "............WyyyyyyyW",
+      "..........WWyyyyyyyyyWW",
+      ".........WyyyyyyyyyyyyyW",
+      "........WyyyyyyyWyyyyyyyW",
+      ".......Wyyyyyy.WoW.yyyyyyW",
+      "......Wyyyyyy.WoooW.yyyyyyW",
+      ".....Wyyyyy..WoooooW..yyyyyy",
+      ".........y..WoooooooW..y",
+      "..........WWoooooooooWW",
+      ".........WoooooooooooooW",
+      "........WoooooooWoooooooW",
+      ".......Woooooo.WrW.ooooooW",
+      "......Woooooo.WrrrW.ooooooW",
+      ".....Wooooo..WrrrrrW..oooooo",
+      ".........o..WrrrrrrrW..o",
+      "..........WWrrrrrrrrrWW",
+      ".........WrrrrrrrrrrrrrW",
+      "........Wrrrrrrr.rrrrrrrW",
+      ".......Wrrrrrr.....rrrrrrW",
+      "......Wrrrrrr.......rrrrrrW",
+      ".....Wrrrrr...........rrrrrr",
+      ".........r.............r",
+      ".",
+      ".",
+      "."
+    ],
+    "energy": [
+      ".",
+      ".",
+      ".",
+      ".",
+      ".",
+      ".............yyyyywwwwwww",
+      "...........yyyyyywoooooo",
+      "..........yyyyqqwoooooo",
+      "........yyyyqqqqwooooooyy",
+      "........yyqqqqqwooooooqyy",
+      ".......yyqqqqqwooooooqqqyy",
+      "......yyyqqqqwooooooqqqqyyy",
+      "......yyqqqqqwooooooqqqqqyy",
+      ".....yyyqqqqwoooooooooooqyyy",
+      ".....yyqqqqwoooooooooooqqqyy",
+      "...w.yyqqqwoooooooooooqqqqyy.w",
+      "..wwwyyqqqwooooooooooqqqqqyywww",
+      "...w.yyqqwoooooooooooqqqqqyy.w",
+      ".....yyqwwwwwwooooooqqqqqqyy",
+      ".....yyyqqqqqooooooqqqqqqyyy",
+      "......yyqqqqqoooooqqqqqqqyy",
+      "......yyyqqqoooooqqqqqqqyyy",
+      ".......yyqqqooooqqqqqqqqyy",
+      "........yyqqoooqqqqqqqqyy",
+      "........yyyyoooqqqqqqyyyy",
+      "..........yoooqqqqqyyyy",
+      "...........ooyyyyyyyyy",
+      "...........o.yyyyyyy",
+      ".",
+      ".",
+      ".",
+      "."
+    ]
+  },
+  "layers": [
+    {
+      "name": "icon",
+      "origin": [
+        0,
+        0
+      ],
+      "rows": "cannon"
+    }
+  ],
+  "frames": [
+    {
+      "name": "cannon",
+      "layers": {
+        "icon": {
+          "rows": "cannon"
+        }
+      }
+    },
+    {
+      "name": "missiles",
+      "layers": {
+        "icon": {
+          "rows": "missiles"
+        }
+      }
+    },
+    {
+      "name": "arc",
+      "layers": {
+        "icon": {
+          "rows": "arc"
+        }
+      }
+    },
+    {
+      "name": "blades",
+      "layers": {
+        "icon": {
+          "rows": "blades"
+        }
+      }
+    },
+    {
+      "name": "escort",
+      "layers": {
+        "icon": {
+          "rows": "escort"
+        }
+      }
+    },
+    {
+      "name": "frost",
+      "layers": {
+        "icon": {
+          "rows": "frost"
+        }
+      }
+    },
+    {
+      "name": "magazine",
+      "layers": {
+        "icon": {
+          "rows": "magazine"
+        }
+      }
+    },
+    {
+      "name": "shell",
+      "layers": {
+        "icon": {
+          "rows": "shell"
+        }
+      }
+    },
+    {
+      "name": "tractor",
+      "layers": {
+        "icon": {
+          "rows": "tractor"
+        }
+      }
+    },
+    {
+      "name": "armor",
+      "layers": {
+        "icon": {
+          "rows": "armor"
+        }
+      }
+    },
+    {
+      "name": "detonate",
+      "layers": {
+        "icon": {
+          "rows": "detonate"
+        }
+      }
+    },
+    {
+      "name": "engine",
+      "layers": {
+        "icon": {
+          "rows": "engine"
+        }
+      }
+    },
+    {
+      "name": "echo",
+      "layers": {
+        "icon": {
+          "rows": "echo"
+        }
+      }
+    },
+    {
+      "name": "signal",
+      "layers": {
+        "icon": {
+          "rows": "signal"
+        }
+      }
+    },
+    {
+      "name": "reactor",
+      "layers": {
+        "icon": {
+          "rows": "reactor"
+        }
+      }
+    },
+    {
+      "name": "clone",
+      "layers": {
+        "icon": {
+          "rows": "clone"
+        }
+      }
+    },
+    {
+      "name": "stasis",
+      "layers": {
+        "icon": {
+          "rows": "stasis"
+        }
+      }
+    },
+    {
+      "name": "phoenix",
+      "layers": {
+        "icon": {
+          "rows": "phoenix"
+        }
+      }
+    },
+    {
+      "name": "medkit",
+      "layers": {
+        "icon": {
+          "rows": "medkit"
+        }
+      }
+    },
+    {
+      "name": "rage",
+      "layers": {
+        "icon": {
+          "rows": "rage"
+        }
+      }
+    },
+    {
+      "name": "energy",
+      "layers": {
+        "icon": {
+          "rows": "energy"
+        }
+      }
+    }
+  ]
+}

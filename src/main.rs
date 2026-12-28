@@ -14,6 +14,7 @@ mod color;
 mod draw;
 mod evolution;
 mod flight;
+mod forge;
 mod hud;
 mod island;
 #[cfg(lab)]

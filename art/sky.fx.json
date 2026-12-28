@@ -1,0 +1,71 @@
+{
+  "schema": "codeart2d.fx.v1",
+  "canvas": [72,72],
+  "origin": [36,36],
+  "palette": {
+    "sun": "#fffdea","spark": "#fff294","gold": "#ffc03a","fire": "#ff7428","amber": "#d63826",
+    "coal": "#7a2446","ash": "#563459","ash2": "#383453","ash3": "#242944",
+    "steam": "#cafcfc","ice": "#5cedfa","blue": "#388cef","aqua": "#1db8dc","indigo": "#5d49ce",
+    "violet": "#b28aff","pink": "#ff6fc9","ruby": "#cf3c8c","mint": "#6dffc5","jade": "#23b894","sparkle": "#fffbd2"
+  },
+  "routes": ["pixel"],
+  "effects": [
+    {
+      "id":"cannon","durationMs":150,"impactMs":0,"seed":178,"frameMs":25,
+      "primitives":[
+        {"type":"flash","colors":["sun","spark","gold","fire"],"lifeMs":120,"radius":6,"rays":4,"rotation":19,"rayLength":18},
+        {"type":"sparks","colors":["spark","gold","fire","amber"],"count":7,"speed":125,"length":5,"width":2,"spread":360,"lifeMs":146}
+      ]
+    },
+    {
+      "id":"blast","durationMs":350,"impactMs":0,"frameMs":35,"seed":76,
+      "primitives":[
+        {"type":"dust","colors":["amber","coal","ash","ash2","ash3"],"count":7,"spread":15,"rise":13,"drift":5,"radius":[2,6],"lifeMs":327,"atMs":12},
+        {"type":"ring","colors":["spark","gold","fire","amber"],"radius":[5,29],"width":[4,0.75],"squash":0.73,"lifeMs":235},
+        {"type":"sparks","colors":["sun","gold","fire","amber"],"count":14,"spread":360,"angle":31,"speed":84,"gravity":36,"length":7,"width":2,"lifeMs":290},
+        {"type":"flash","colors":["sun","spark","gold","fire"],"radius":13,"rays":7,"rotation":10,"rayLength":23,"lifeMs":150},
+        {"type":"flash","colors":["sun","spark","gold"],"origin":[42,35],"radius":5,"rays":4,"rotation":28,"rayLength":13,"lifeMs":116,"atMs":50},
+        {"type":"flash","colors":["sun","spark","gold"],"origin":[30,31],"radius":6,"rays":5,"rotation":5,"rayLength":13,"lifeMs":128,"atMs":83}
+      ]
+    },
+    {
+      "id":"chain","durationMs":250,"impactMs":0,"frameMs":30,"seed":91,
+      "primitives":[
+        {"type":"ring","colors":["sun","steam","ice","aqua","indigo"],"radius":[4,24],"width":[3,1],"lifeMs":144},
+        {"type":"flash","colors":["sun","steam","ice","violet"],"radius":7,"rays":4,"rotation":43,"rayLength":22,"lifeMs":154},
+        {"type":"sparks","colors":["steam","ice","blue","violet"],"count":9,"spread":360,"angle":40,"speed":102,"length":7,"width":2,"lifeMs":235}
+      ]
+    },
+    {
+      "id":"cryo","durationMs":350,"impactMs":0,"frameMs":35,"seed":274,
+      "primitives":[
+        {"type":"ring","colors":["sun","steam","ice","blue","indigo"],"radius":[4,30],"width":[5,1],"squash":0.75,"lifeMs":265},
+        {"type":"sparks","colors":["sun","ice","steam","blue"],"count":12,"speed":71,"length":10,"width":2.4,"lifeMs":320,"spread":360},
+        {"type":"flash","colors":["sun","steam","ice","blue"],"rays":6,"radius":5,"rayLength":20,"lifeMs":208,"rotation":30}
+      ]
+    },
+    {
+      "id":"razor","durationMs":250,"impactMs":50,"frameMs":25,"seed":219,
+      "primitives":[
+        {"type":"slash","colors":["sun","pink","ruby"],"radius":24,"from":-172,"to":56,"width":6,"trail":0.95,"squash":0.78},
+        {"type":"slash","colors":["steam","violet","indigo"],"radius":19,"from":8,"to":236,"width":4,"trail":0.9,"squash":0.78},
+        {"type":"sparks","colors":["sun","pink","violet","indigo"],"count":7,"angle":118,"spread":180,"speed":83,"lifeMs":178,"length":7}
+      ]
+    },
+    {
+      "id":"pulse","durationMs":400,"impactMs":0,"frameMs":40,"seed":113,
+      "primitives":[
+        {"type":"ring","colors":["sun","spark","gold","fire"],"radius":[3,32],"width":[7,1],"lifeMs":267,"squash":0.76},
+        {"type":"ring","colors":["sparkle","gold","fire","amber"],"radius":[1,30],"width":[3,1],"lifeMs":288,"atMs":66,"squash":0.76},
+        {"type":"sparks","colors":["sun","gold","fire","amber"],"count":19,"length":6,"width":2.1,"speed":65,"spread":360,"lifeMs":370}
+      ]
+    },
+    {
+      "id":"repair","durationMs":350,"impactMs":0,"frameMs":50,"seed":671,
+      "primitives":[
+        {"type":"ring","colors":["sun","mint","jade"],"origin":[36,42],"radius":[8,25],"width":[4,1],"lifeMs":260,"squash":0.57},
+        {"type":"sparks","colors":["sun","mint","jade"],"origin":[36,43],"count":9,"angle":-90,"spread":126,"speed":85,"length":6,"width":2,"lifeMs":330}
+      ]
+    }
+  ]
+}

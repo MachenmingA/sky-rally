@@ -4,3 +4,4 @@
 *.png binary
 src/aero.rs text eol=crlf linguist-generated=true
 src/chars.rs text eol=crlf linguist-generated=true
+src/atlas.rs text eol=lf linguist-generated=true

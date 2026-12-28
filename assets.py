@@ -77,6 +77,32 @@ for side in (-1,1):
     for r,mat,y in [(.229,I,.046),(.15,B,.065),(.074,I,.077)]:
         poly([(x+side*r*sin(pi*i/5),y+.094*r*sin(pi*i/5)-.046*r*cos(pi*i/5),
                .212+r*cos(pi*i/5)) for i in range(10)],mat,(0,1,0))
+    # Short gold leading edges and a stepped blue fin flash. Each surface
+    # is part of the depth-tested model, including in the old chase camera.
+    for a,b in [((.45,-.02,.706),(1.16,.04,.578)),((1.70,.10,.482),(2.08,.151,.396))]:
+        x0,y0,z0=a
+        x1,y1,z1=b
+        poly([(side*x0,y0,z0),(side*x1,y1,z1),(side*x1,y1+.012,z1-.034),
+              (side*x0,y0+.012,z0-.028)],Y,(0,1,0))
+    for n in range(3):
+        xx=1.772+.083*n
+        yy=.121+n*.014
+        poly([(side*xx,yy,.115),(side*(xx+.037),yy+.006,.105),
+              (side*(xx+.094),yy+.015,.246),(side*(xx+.046),yy+.008,.266)],I,(0,1,0))
+    # Separate glass panels catch the sky, above a dark cockpit sill.
+    poly([(side*.032,.52,-.068),(side*.081,.506,-.056),
+          (side*.076,.477,.088),(side*.033,.484,.148)],I,(0,1,0))
+    poly([(side*.073,.475,-.39),(side*.128,.507,-.186),
+          (side*.109,.511,-.163),(side*.039,.461,-.39)],G,(0,1,0))
+    poly([(side*.22,.331,-.162),(side*.195,.295,.184),
+          (side*.19,.267,.168),(side*.218,.292,-.152)],M,(side,1,0))
+    # Small exhaust slots along the upper cowling.
+    for j in range(4):
+        z=.55+.096*j
+        r=.207-.011*j
+        y=.27-.008*j
+        poly([(side*r,y,z),(side*(r-.066),y+.048,z+.025),
+              (side*(r-.066),y+.048,z+.073),(side*r,y,z+.055)],M,(side,1,0))
     # Air intake and manifold detail.
     for j in range(3):
         z=.625+j*.105
@@ -90,6 +116,11 @@ for y,z0,z1,r,mat in [(.075,-1.78,-.89,.053,R),(.35,-1.78,-1.236,.044,R),
     if prev:bridge(prev,row,mat)
     prev=row
 poly(prev,Y,(0,1,0))
+for side in (-1,1):
+    # Tail pennant matches the painted wing roundel.
+    poly([(side*.059,.198,-1.72),(side*.056,.291,-1.702),
+          (side*.055,.288,-1.43),(side*.054,.194,-1.35)],B,(side,0,0))
+    tr((side*.07,.212,-1.67),(side*.07,.282,-1.669),(side*.07,.256,-1.467),I,(side,0,0))
 prop_start=len(points)
 # Propeller is rotated at runtime.
 for sign in (-1,1):
