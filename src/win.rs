@@ -273,8 +273,8 @@ unsafe fn paint(h: Handle, dc: Handle) {
                 b - a,
                 0,
                 0,
-                WIDTH,
-                ROWS as i32,
+                RW as i32,
+                (ROWS * SS) as i32,
                 s.g.px.as_ptr(),
                 &s.g.bmp,
                 0,
@@ -354,7 +354,15 @@ impl Window {
             desk.b = GetSystemMetrics(1);
         }
         let (sw, sh) = (desk.r - desk.l, desk.b - desk.t);
-        let zoom = ((sw - 58) / WIDTH).min((sh - 98) / HEIGHT).clamp(1, 3);
+        // A 3/2 stretch can pick different source rows as the window's
+        // clip region changes. Use integral physical-pixel scaling at startup.
+        // The user can still resize freely or fill the monitor with F11.
+        let fit = ((sw - 58) / WIDTH).min((sh - 98) / HEIGHT);
+        let zoom = if SS == 2 && fit >= 2 {
+            (fit / 2).min(3) * 2
+        } else {
+            fit.clamp(1, 3)
+        };
         let mut rect = Rect {
             l: 0,
             t: 0,

@@ -18,6 +18,8 @@ class Sim:
         d.drive.argtypes=[C.c_uint32,C.c_bool,C.c_bool]
         d.follow_pointer.argtypes=[C.c_uint32,C.c_bool]
         d.fresh.argtypes=[C.c_size_t]
+        self.scale=d.draw_scale() if hasattr(d,"draw_scale") else 1
+        self.size=(480*self.scale,270*self.scale)
         d.clear_all()
     def st(self):
         self.dll.read_state(self.state)
@@ -30,10 +32,22 @@ class Sim:
         self.fresh(idx);self.action(K_ENTER)
     def step(self,k=0,n=1):
         self.dll.step_n(k,n)
+    def packet_buffer(self):
+        # Query the test DLL, so changing the packet size cannot overrun a
+        # fixed-length Python buffer from a different release.
+        d=self.dll
+        d.packet_capacity.restype=C.c_size_t
+        d.pack_frame.argtypes=[C.POINTER(C.c_uint8),C.c_size_t]
+        d.pack_frame.restype=C.c_size_t
+        data=(C.c_uint8*d.packet_capacity())()
+        assert d.pack_frame(data,len(data)-1)==0
+        return data
+    def packet(self,buf):
+        return self.dll.pack_frame(buf,len(buf))
     def raw(self):
-        return C.string_at(self.dll.image(self.pal),480*270)
+        return C.string_at(self.dll.image(self.pal),self.size[0]*self.size[1])
     def display(self):
-        img=Image.frombytes('P',(480,270),self.raw())
+        img=Image.frombytes('P',self.size,self.raw())
         img.putpalette([c>>k&255 for c in self.pal for k in (16,8,0)])
         return img.convert('RGB')
     def save(self,name,N=2):
@@ -125,7 +139,7 @@ def compare():
                 q.auto(24,boost=j%4==2) if j>=6 else q.step(0,44)
             data=[q.raw()+bytes(q.pal) for q in sims]
             assert all(d==data[0] for d in data),(i,j,[hashlib.sha256(d).hexdigest()[:6] for d in data])
-    print('464 identical scenes, including palette and all 129600 pixels.')
+    print('464 identical scenes including palette and all',sims[0].size[0]*sims[0].size[1],'pixels.')
     for name,a in zip(names,sims):
         samples=[]
         for i in range(7):

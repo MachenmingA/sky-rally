@@ -77,14 +77,14 @@ pub extern "C" fn read_state(ptr: *mut f32) {
     ];
     unsafe { copy_nonoverlapping(data.as_ptr(), ptr, data.len()) }
 }
-static mut COMBINED: [u8; W * H] = [0; W * H];
+static mut COMBINED: [u8; RW * H * SS] = [0; RW * H * SS];
 #[no_mangle]
 pub extern "C" fn image(pal: *mut u32) -> *const u8 {
     let s = unsafe { &mut *addr_of_mut!(SCREEN) };
     let dest = addr_of_mut!(COMBINED).cast::<u8>();
     for top in (0..H).step_by(ROWS) {
         s.render(game(), top);
-        unsafe { copy_nonoverlapping(s.g.px.as_ptr(), dest.add(top * W), ROWS * W) }
+        unsafe { copy_nonoverlapping(s.g.px.as_ptr(), dest.add(top * RW * SS), ROWS * RW * SS) }
     }
     if !pal.is_null() {
         unsafe { copy_nonoverlapping(s.g.bmp.pal.as_ptr(), pal, 256) }
@@ -92,12 +92,27 @@ pub extern "C" fn image(pal: *mut u32) -> *const u8 {
     dest
 }
 #[no_mangle]
+pub extern "C" fn draw_scale() -> u32 {
+    SS as u32
+}
+#[no_mangle]
 pub extern "C" fn bytes() -> u32 {
     (size_of::<Flight>() + size_of::<Screen>() + size_of::<Input>()) as u32
 }
 #[cfg(packet)]
 #[no_mangle]
-pub extern "C" fn pack_test(data: *mut u8) -> usize {
+pub extern "C" fn packet_capacity() -> usize {
+    crate::packet::LIMIT
+}
+#[cfg(packet)]
+#[no_mangle]
+pub extern "C" fn pack_frame(data: *mut u8, capacity: usize) -> usize {
+    if capacity < crate::packet::LIMIT
+        || data.is_null()
+        || !data.cast::<crate::packet::Packet>().is_aligned()
+    {
+        return 0;
+    }
     let buf = unsafe { &mut *data.cast::<crate::packet::Packet>() };
     buf.encode(unsafe { &mut *addr_of_mut!(SCREEN) }, game())
 }

@@ -1,7 +1,7 @@
 //! A bounded BI_RLE8 frame. Each complete image is submitted with one GDI call.
 //! On overflow the caller falls back to uncompressed strips of the same scene.
 use crate::{draw::*, flight::*, Screen};
-pub const LIMIT: usize = 49152;
+pub const LIMIT: usize = 65536;
 #[repr(align(4))]
 pub struct Packet {
     pub data: [u8; LIMIT],

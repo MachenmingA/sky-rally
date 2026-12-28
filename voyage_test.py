@@ -254,16 +254,14 @@ def compare(g,samples=260):
     from time import perf_counter_ns
     from statistics import median
     full=Voyage('full')
-    buf=(C.c_uint8*49152)()
-    g.dll.pack_test.argtypes=[C.POINTER(C.c_uint8)]
-    g.dll.pack_test.restype=C.c_size_t
+    buf=g.packet_buffer()
     sizes=[]
     timings=[]
     def frame(label):
         before=perf_counter_ns()
-        n=g.dll.pack_test(buf)
+        n=g.packet(buf)
         timings.append((perf_counter_ns()-before)*0.000001)
-        assert 0<n<49152,(label,n)
+        assert 0<n<=len(buf),(label,n)
         sizes.append(n)
         encoded=np.ctypeslib.as_array(buf)[-n:].reshape(-1,2)
         actual=np.repeat(encoded[:,1],encoded[:,0]).reshape(270,480)[::-1]

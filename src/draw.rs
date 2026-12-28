@@ -1,6 +1,13 @@
 //! No heap, textures, or second screen. World groups draw back to front.
 //! Only the aircraft has intersecting parts. Its depth is kept in short strips.
 use crate::{color::*, math::*};
+// World coordinates and hit regions retain the same scale on both builds.
+// Geometry and the depth test operate on physical pixels.
+#[cfg(hd)]
+pub const SS: usize = 2;
+#[cfg(not(hd))]
+pub const SS: usize = 1;
+pub const RW: usize = W * SS;
 pub const W: usize = 480;
 pub const H: usize = 270;
 pub const WIDTH: i32 = W as i32;
@@ -42,9 +49,9 @@ pub struct Bitmap {
 }
 pub struct Canvas {
     pub bmp: Bitmap,
-    pub px: [u8; W * ROWS],
+    pub px: [u8; RW * ROWS * SS],
     pub top: i32,
-    depth: [u16; W * STRIP],
+    depth: [u16; RW * STRIP * SS],
     band: i32,
     pub theme: usize,
 }
@@ -104,8 +111,8 @@ impl Camera {
 impl Canvas {
     pub fn init(&mut self) {
         self.bmp.size = 40;
-        self.bmp.width = WIDTH;
-        self.bmp.height = -(ROWS as i32);
+        self.bmp.width = RW as i32;
+        self.bmp.height = -((ROWS * SS) as i32);
         self.bmp.planes = 1;
         self.bmp.bits = 8;
         self.bmp.used = 256;
@@ -121,7 +128,10 @@ impl Canvas {
     pub fn dot(&mut self, x: i32, y: i32, c: Ink) {
         let y = y - self.top;
         if (x as u32) < W as u32 && (y as u32) < ROWS as u32 {
-            self.px[y as usize * W + x as usize] = c
+            for dy in 0..SS {
+                let i = (y as usize * SS + dy) * RW + x as usize * SS;
+                self.px[i..i + SS].fill(c)
+            }
         }
     }
     /// Horizontal runs include the first pixel and exclude the end.
@@ -134,8 +144,21 @@ impl Canvas {
         let l = x.max(0);
         let r = x2.min(WIDTH);
         if r > l {
-            let i = y as usize * W;
-            self.px[i + l as usize..i + r as usize].fill(c);
+            for dy in 0..SS {
+                let i = (y as usize * SS + dy) * RW;
+                self.px[i + l as usize * SS..i + r as usize * SS].fill(c);
+            }
+        }
+    }
+    pub fn fine_span(&mut self, x0: i32, x1: i32, y: i32, c: Ink) {
+        let row = y - self.top * SS as i32;
+        if row < 0 || row >= (ROWS * SS) as i32 {
+            return;
+        }
+        let (l, r) = (x0.max(0), x1.min(RW as i32));
+        if l < r {
+            let start = row as usize * RW;
+            self.px[start + l as usize..start + r as usize].fill(c);
         }
     }
     pub fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: Ink) {
@@ -198,12 +221,16 @@ impl Canvas {
         if t1 < t0 {
             return;
         }
-        let n = (dx.abs().max(dy.abs()) * (t1 - t0)) as i32 + 1;
+        let n = (dx.abs().max(dy.abs()) * SS as f32 * (t1 - t0)) as i32 + 1;
         let mut x = a.x + dx * t0;
         let mut y = a.y + dy * t0;
         let step = (t1 - t0) / (n as f32);
         for _ in 0..=n {
-            self.dot(round(x), round(y), c);
+            let cx = round(x * SS as f32);
+            let cy = round(y * SS as f32);
+            for j in 0..SS as i32 {
+                self.fine_span(cx, cx + SS as i32, cy + j, c);
+            }
             x += dx * step;
             y += dy * step;
         }
@@ -253,9 +280,15 @@ impl Canvas {
         } else {
             (self.top, self.top + ROWS as i32)
         };
+        let lower = lower * SS as i32;
+        let upper = upper * SS as i32;
+        for point in [&mut a, &mut b, &mut c] {
+            point.x *= SS as f32;
+            point.y *= SS as f32;
+        }
         let top = round(a.y).max(lower);
         let bottom = round(c.y).min(upper);
-        if bottom <= top || a.x.max(b.x).max(c.x) <= 0. || a.x.min(b.x).min(c.x) >= WIDTH as f32 {
+        if bottom <= top || a.x.max(b.x).max(c.x) <= 0. || a.x.min(b.x).min(c.x) >= RW as f32 {
             return;
         }
         let slope = (c.x - a.x) / (c.y - a.y);
@@ -276,14 +309,14 @@ impl Canvas {
                 let aa = a.x + slope * (yy - a.y);
                 let bb = u.x + s * (yy - u.y);
                 let x0 = round(aa.min(bb)).max(0);
-                let x1 = round(aa.max(bb)).min(WIDTH);
+                let x1 = round(aa.max(bb)).min(RW as i32);
                 if x0 >= x1 {
                     continue;
                 }
-                let row = (yi - self.top) as usize * W;
+                let row = (yi - self.top * SS as i32) as usize * RW;
                 let sl = &mut self.px[row + x0 as usize..row + x1 as usize];
                 if DEPTH {
-                    let j = (yi - self.band) as usize * W;
+                    let j = (yi - self.band * SS as i32) as usize * RW;
                     let zs = &mut self.depth[j + x0 as usize..j + x1 as usize];
                     let mut depth = a.q + dq * (yy - a.y) + qx * (x0 as f32 + 0.5 - aa);
                     for (z, px) in zs.iter_mut().zip(sl.iter_mut()) {

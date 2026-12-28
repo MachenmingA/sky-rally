@@ -320,8 +320,17 @@ def battle():
     time.sleep(.25)
     assert frame('battle_still').tobytes()==paused.tobytes()
     click(163,185)
-    time.sleep(4.8)
-    choice=frame('battle_pick')
+    # Wait for the draft border instead of assuming a fixed XP pickup time.
+    # Both the random starting seed and the weapon change the first draft.
+    for _ in range(32):
+        time.sleep(.25)
+        choice=frame('battle_pick')
+        rgb=choice.resize((480,270),0)
+        if any(all(min(rgb.getpixel((x+dx,111)))>166 for dx in (0,1,139,140))
+               for x in (18,169,320)):
+            break
+    else:
+        raise AssertionError('First draft did not appear')
     time.sleep(.22)
     assert choice.tobytes()==frame('battle_pick_still').tobytes()
     click(362,239)

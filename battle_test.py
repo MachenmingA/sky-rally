@@ -65,13 +65,11 @@ def endurance(s):
     assert s.run_for(7300).mode==WON
     s.action(SPACE)
     seen=[]
-    buf=(C.c_uint8*49152)()
-    s.dll.pack_test.argtypes=[C.POINTER(C.c_uint8)]
-    s.dll.pack_test.restype=C.c_size_t
+    buf=s.packet_buffer()
     for i in range(200):
         b=s.run_for(1152)
         assert b.mode==PLAY and b.hp>0
-        size=s.dll.pack_test(buf)
+        size=s.packet(buf)
         assert size>0
         seen.append(size)
     print('Endless seconds',round(b.tick/60,1),'kills',b.kills,'bosses',b.bosses,'level',b.level,'largest RLE',max(seen))
@@ -233,14 +231,12 @@ def soundcheck(s):
 def compare(s,limit=240):
     import numpy as np
     b=Sky('full')
-    packets=(C.c_uint8*49152)()
-    s.dll.pack_test.argtypes=[C.POINTER(C.c_uint8)]
-    s.dll.pack_test.restype=C.c_size_t
+    packets=s.packet_buffer()
     sizes=[];elapsed=[]
     def check(t):
         reference=b.raw()
         start=time.perf_counter_ns()
-        n=s.dll.pack_test(packets)
+        n=s.packet(packets)
         elapsed.append((time.perf_counter_ns()-start)/1e6)
         assert n>0,(t,'packet overflow')
         sizes.append(n)
