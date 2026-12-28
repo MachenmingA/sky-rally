@@ -12,7 +12,7 @@ assert app_path.resolve().parent == ROOT and app_path.name=='game.exe'
 mode=sys.argv[2] if len(sys.argv)>2 else 'quick'
 info=subprocess.STARTUPINFO()
 info.dwFlags|=subprocess.STARTF_USESHOWWINDOW
-info.wShowWindow=0 if mode in ('stress','pilot','atomic','profile','large','battle','audio','marathon') else 4
+info.wShowWindow=0 if mode in ('stress','pilot','atomic','profile','large','battle','audio','marathon','expedition') else 4
 child=subprocess.Popen([str(app_path)],startupinfo=info)
 ps=psutil.Process(child.pid)
 getGui=C.windll.user32.GetGuiResources
@@ -52,7 +52,7 @@ def frame(name,flag=3):
     ui.DeleteObject(bmp.GetHandle());tmp.DeleteDC();src.DeleteDC()
     ui.ReleaseDC(hwnd,dc)
     out.save(name+'.png')
-    if mode not in ('atomic','pilot','profile','battle','audio','marathon'):print(name,ok,out.getpixel((30,50)),out.getextrema()[0],flush=True)
+    if mode not in ('atomic','pilot','profile','battle','audio','marathon','expedition'):print(name,ok,out.getpixel((30,50)),out.getextrema()[0],flush=True)
     assert out.getextrema()[0][1]>90 and out.getextrema()[0][0]<100,'empty image'
     return out
 def click(x,y,seconds=.08):
@@ -250,7 +250,46 @@ def battle():
     metrics('battle menu')
     if mode!='audio':tap('M')
     menu=frame('battle_menu')
+    if mode=='expedition':
+        tap('G')
+        click(128,184)
+        frame('voyage_plan')
+        tap('C')
+        frame('voyage_preflight')
+        tap('6')
+        frame('voyage_pin')
+        tap(27)
+        tap('T')
+        tap(32)
+        started=time.perf_counter()
+        before=ps.cpu_times()
+        for sec in [2,20,67,95,145,235,366,473,584,692,793,880,948]:
+            time.sleep(max(.005,started+sec-time.perf_counter()))
+            snap=frame('voyage_'+str(sec)).resize((480,270),0)
+            assert snap.getpixel((11,12))[0]>160 or snap.getpixel((11,12))[1]>48, 'lost health display'
+            metrics(str(sec)+'s')
+        for _ in range(225):
+            final=frame('voyage_result').resize((480,270),0)
+            if final.getpixel((256,185))[0]>220 and final.getpixel((120,183))[0]<100 and final.getpixel((85,25))[0]>150:
+                break
+            time.sleep(1.)
+        else:
+            raise AssertionError('Victory overlay not observed')
+        duration=time.perf_counter()-started
+        after=ps.cpu_times()
+        print('Expedition wall seconds',round(duration,2),'CPU relative to a single core',round((after.user+after.system-before.user-before.system)/duration*100,2),flush=True)
+        metrics('cleared')
+        tap(32)
+        time.sleep(2.)
+        live=frame('voyage_endless').resize((480,270),0)
+        assert live.getpixel((11,12))[0]>208
+        tap('P')
+        frame('voyage_endless_pause')
+        metrics('endless')
+        return
     if mode in ('audio','marathon'):
+        if mode=='marathon':
+            tap('Q');tap('Q')
         tap('T');tap(32)
         started=time.perf_counter()
         moments=[1,10,33,51,69,85,104,115,122] if mode=='marathon' else [1,3,5,8]
@@ -296,7 +335,7 @@ def battle():
     tap(27);tap(27);tap(9);frame('battle_classic');tap(9);frame('battle_back')
     metrics('done')
 try:
-    if mode in ('battle','audio','marathon'):battle()
+    if mode in ('battle','audio','marathon','expedition'):battle()
     elif mode=='stress':stress()
     elif mode=='pilot':pilot()
     elif mode=='atomic':atomic()

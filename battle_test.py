@@ -87,6 +87,7 @@ def relax(s):
             if b.mode==CHOICE:
                 pick=max(range(3),key=lambda i:int(b.cards[i] in [8,9,11,16,17,18]))
                 s.action(PICK[pick])
+            if s.state_b().mode==CHOICE:s.action(ONE)
             if b.mode==WON:break
         assert b.mode==WON and b.tick<8700,s.summary(b)
         print('Non-offensive priority',weapon,'cleared',b.bosses,'bosses in',round(b.tick/60,1),'s, air support',rescue)
@@ -94,8 +95,8 @@ def validate_offers(b):
     assert b.mode==CHOICE
     assert len(set(b.cards))==3
     for i in b.cards:
-        assert 0<=i<21 and (i>=18 or b.rank[i]<(3 if i<6 else 2 if i<12 else 1))
-        if b.rare:assert i>=12
+        assert 0<=i<21 and (i>=18 or b.rank[i]<(7 if i<6 else 2 if i<12 else 1))
+    if b.rare:assert 12<=b.cards[0]<18
 
 def controls(s):
     pos=s.dll.point_at
@@ -168,8 +169,8 @@ def life_and_caps(s):
             else:assert b.saves==1
     s.go(0)
     for j in range(18):
-        for _ in range(4):s.dll.test_card(j)
-    st=s.state_b();assert st.rank==(3,)*6+(2,)*6+(1,)*6
+        for _ in range(7):s.dll.test_card(j)
+    st=s.state_b();assert st.rank==(7,)*6+(2,)*6+(1,)*6
     st=s.run_for(900)
     validate_offers(st)
     assert sorted(st.cards)==[18,19,20]
@@ -189,6 +190,7 @@ def run_many(s,n=24):
             if st.mode==CHOICE:
                 validate_offers(st);offers.update(st.cards)
                 s.action(PICK[(i+j)%3])
+                if s.state_b().mode==CHOICE:s.action(PICK[i%2])
             if st.mode in (WON,LOST):break
         assert st.mode==WON and st.bosses==3 and st.frenzies>0,(i,s.summary(st))
         reports.append([st.kills,st.tick/60,st.level,st.frenzies,st.saves])
@@ -203,16 +205,17 @@ def run_many(s,n=24):
     assert set(range(18))<=offers,'Missing draft option '+str(set(range(18))-offers)
 
 def combo_checks(s):
-    for i in range(3):
-        s.go()
-        for id in (2*i,2*i+1):
-            for _ in range(2-s.state_b().rank[id]):s.dll.test_card(id)
-        assert s.dll.linked_active(i)
-        assert sum(s.dll.linked_active(j) for j in range(3))==1
-        s.run_for(170)
-        assert s.dll.linked_count(i)>0
-    print('Missile splitting, orbit arcs and drone frost active at level two')
-
+    import itertools
+    for a,b in itertools.combinations(range(6),2):
+        s.go(0 if a>=3 else a,auto=True)
+        for i in (a,b):
+            for _ in range(2-s.state_b().rank[i]):s.dll.test_card(i)
+        assert s.dll.next_partner(a)==b and s.dll.next_partner(b)==a
+        s.run_for(160)
+        assert s.dll.linked_count(a,b)>0,(a,b)
+        assert s.dll.linked_count(b,a)>0,(b,a)
+        assert s.dll.linked_count(a,a)==0
+    print('15 arbitrary pairs, all 30 directed payloads, no self-links')
 def soundcheck(s):
     import numpy as np
     a=(C.c_int16*16000)();peaks=[]
