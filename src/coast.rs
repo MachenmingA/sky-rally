@@ -7,6 +7,27 @@ pub const PURPLE: Ink = 32;
 pub const HAZARD: Ink = 40;
 pub const GLOW: Ink = 48;
 pub const LIME: Ink = 56;
+pub const ALT_PLANE: f32 = 62.;
+pub const ALT_CLOUD: f32 = 28.;
+pub const ALT_BOSS: f32 = 68.;
+pub const CAM_DIST: f32 = 520.;
+pub const CAM_ZOOM: f32 = 0.74;
+pub const CAM_TILT: f32 = 0.56;
+pub const CAM_PITCH: f32 = 0.66;
+pub const CAM_ORIGIN_Y: f32 = 152.;
+
+#[inline]
+pub fn project(wx: f32, wy: f32, wz: f32) -> (P, f32) {
+    let depth = (CAM_DIST - wy * CAM_TILT - (wz - ALT_PLANE) * 0.85).max(160.);
+    let k = (CAM_DIST * CAM_ZOOM) / depth;
+    (
+        p(
+            240. + wx * k,
+            CAM_ORIGIN_Y + (wy * CAM_PITCH - (wz - ALT_PLANE) * 0.78) * k,
+        ),
+        k,
+    )
+}
 pub fn shades(g: &mut Canvas, theme: usize) {
     if g.theme == theme + 3 {
         return;
@@ -88,7 +109,6 @@ pub fn shades(g: &mut Canvas, theme: usize) {
     }
 }
 const GLINT: Ink = 132;
-pub const DEPTH: Ink = 135;
 const SLATE: Ink = 136;
 const GRASS: Ink = 141;
 const BARK: Ink = 147;
@@ -173,18 +193,46 @@ fn palm(g: &mut Canvas, x: i32, y: i32, dir: i32) {
     }
 }
 
-fn coast_rock(g: &mut Canvas, x: i32, y: i32, r: i32, key: u32, t: f32) {
-    let h = r / 2;
-    let z = if r > 27 { 10 + (key % 7) as i32 } else { 6 };
-    let summit = y - z;
+fn coast_rock(g: &mut Canvas, wx: f32, wy: f32, r: i32, key: u32, t: f32) {
+    let (base, kb) = project(wx, wy, 0.);
+    let rf = r as f32;
+    let cliff_h = if r > 27 { 18. + (key % 10) as f32 } else { 11. };
+    let (hi, kt) = project(wx, wy, cliff_h);
+    let top = g.top;
+    let low = g.top + ROWS as i32;
+    if base.x + rf * kb * 1.9 < 0.
+        || base.x - rf * kb * 1.9 > WIDTH as f32
+        || base.y + rf * kb * 1.4 + 28. < top as f32
+        || hi.y - rf * kt * 1.4 - 62. > low as f32
+    {
+        return;
+    }
+    let h = rf * 0.66;
     let theme = g.theme - 3;
-    let mut ring = [p(0., 0.); 20];
-    let base = p(x as f32, y as f32);
     let wave = t * 1.75 + (key % 53) as f32;
+    let mut ring_w = [pt(0., 0.); 20];
+    let mut ring = [p(0., 0.); 20];
+    let mut crown = [p(0., 0.); 20];
     for j in 0..20 {
         let a = TAU * (j as f32 + 0.15) / 20.;
         let f = 0.82 + rand(key + j as u32) * 0.23;
-        ring[j] = base.offset(cos(a) * r as f32 * f, sin(a) * h as f32 * f);
+        let ox = cos(a) * rf * f;
+        let oy = sin(a) * h * f;
+        ring_w[j] = pt(wx + ox, wy + oy);
+        ring[j] = project(wx + ox, wy + oy, 0.).0;
+        crown[j] = project(wx + ox * 0.88, wy + oy * 0.88, cliff_h).0;
+    }
+    // Ground-level island shadow on the surrounding deep water.
+    let (shc, _) = project(wx + 12., wy + 13., 0.);
+    for j in 0..20 {
+        let a = project(wx + 12. + (ring_w[j].x - wx) * 1.18, wy + 13. + (ring_w[j].y - wy) * 1.18, 0.).0;
+        let b = project(
+            wx + 12. + (ring_w[(j + 1) % 20].x - wx) * 1.18,
+            wy + 13. + (ring_w[(j + 1) % 20].y - wy) * 1.18,
+            0.,
+        )
+        .0;
+        g.tri(shc, a, b, DEEP + 1);
     }
     for (mul, c) in [
         (1.61, REEF),
@@ -214,26 +262,33 @@ fn coast_rock(g: &mut Canvas, x: i32, y: i32, r: i32, key: u32, t: f32) {
             }
         }
     }
-    for j in 0..10 {
-        let a = base.mix(ring[j], 0.91);
-        let b = base.mix(ring[(j + 1) % 20], 0.91);
-        let h1 = a.offset(1., -z as f32);
-        let h2 = b.offset(1., -z as f32);
-        let k = SLATE + (j / 4) as u8;
+    // Extruded 3D rock cliff walls around all camera-facing edges.
+    for j in 0..20 {
+        let j2 = (j + 1) % 20;
+        let dy = ring_w[j].y - wy + ring_w[j2].y - wy;
+        if dy < -h * 0.25 {
+            continue;
+        }
+        let a = base.mix(ring[j], 0.92);
+        let b = base.mix(ring[j2], 0.92);
+        let h1 = crown[j];
+        let h2 = crown[j2];
+        let lit = if ring_w[j].x < wx { 2u8 } else { 0u8 };
+        let k = SLATE + lit + ((j / 6) as u8).min(1);
         g.quad(a, b, h2, h1, k);
         g.tri(a, h1, h2, k + 1);
         g.line(a, b, SLATE);
         g.line(a, h1, k);
         g.line(a.mix(h1, 0.25), a.mix(h1, 0.89), k + 1);
         let u = a.mix(b, 0.65);
-        g.line(u.offset(0., -2.), u.offset(0., -z as f32 * 0.7), k);
+        let ut = h1.mix(h2, 0.65);
+        g.line(u.mix(ut, 0.12), u.mix(ut, 0.72), k);
         g.line(a.mix(h1, 0.82), b.mix(h2, 0.82), GRASS);
-        g.line(a.mix(h1, 0.9), b.mix(h2, 0.9), GRASS + 1);
+        g.line(a.mix(h1, 0.90), b.mix(h2, 0.90), GRASS + 1);
     }
     for j in 0..20 {
-        let hi = base.offset(1., -z as f32);
-        let a = hi.mix(ring[j].offset(1., -z as f32), 0.91);
-        let b = hi.mix(ring[(j + 1) % 20].offset(1., -z as f32), 0.91);
+        let a = crown[j];
+        let b = crown[(j + 1) % 20];
         g.tri(hi, a, b, GRASS + 3);
         g.line(a, b, if j < 8 { GRASS + 4 } else { GRASS + 2 });
         if j % 2 == 0 {
@@ -241,55 +296,60 @@ fn coast_rock(g: &mut Canvas, x: i32, y: i32, r: i32, key: u32, t: f32) {
             g.span(round(q.x) - 3, round(q.x) + 4, round(q.y), GRASS + 4);
         }
     }
-    let count = if r > 30 { 13 } else { 5 };
+    let sx = round(hi.x);
+    let sy = round(hi.y);
+    let count = if r > 30 { 11 } else { 4 };
     for j in 0..count {
         let seed = key + 41 * j;
-        let xx = round(signed(seed) * r as f32 * 0.72);
-        let yy = round((j as f32 / count as f32 - 0.5) * h as f32 * 1.04);
-        if xx.abs() < 9 && r > 30 || xx.abs() + yy.abs() * 2 > r {
+        let xx = signed(seed) * rf * 0.66;
+        let yy = (j as f32 / count as f32 - 0.5) * h * 0.94;
+        if xx.abs() < 9. && r > 30 || xx.abs() + yy.abs() * 1.8 > rf * 0.9 {
             continue;
         }
+        let (tx, tk) = project(wx + xx, wy + yy, cliff_h);
         if (j % 5 == 1 || r < 27) && matches!(theme, 0 | 1 | 3) {
-            palm(g, x + xx, summit + yy, if xx < 0 { -1 } else { 1 });
+            palm(g, round(tx.x), round(tx.y), if xx < 0. { -1 } else { 1 });
         } else {
-            pine(g, x + xx, summit + yy, 4 + (seed % 3) as i32, seed);
+            let sz = round((4. + (seed % 3) as f32) * tk / CAM_ZOOM).max(2);
+            pine(g, round(tx.x), round(tx.y), sz, seed);
         }
     }
     if r >= 32 {
-        if key % 5 == 1 && !matches!(theme, 6 | 8) {
-            house(g, x - 3, summit + 3);
+        if key % 2 == 1 && !matches!(theme, 6 | 8) {
+            house(g, sx - 3, sy + 3);
             if r >= 41 {
-                house(g, x + 11, summit - 4);
+                let (h2, _) = project(wx + 12., wy - 5., cliff_h);
+                house(g, round(h2.x), round(h2.y));
             }
         } else {
-            shoreline(g, x, summit + 1, theme, t, key);
+            shoreline(g, sx, sy + 1, theme, t, key);
         }
     }
     if r >= 37 && !matches!(theme, 4 | 6 | 8) {
-        let px = x - r * 3 / 5;
-        let py = y + h * 3 / 4;
-        for k in 0..15 {
+        let (pier, _) = project(wx - rf * 0.58, wy + h * 0.72, 0.);
+        let (px, py) = (round(pier.x), round(pier.y));
+        for k in 0..13 {
             let u = px - k;
             let v = py + k;
-            g.span(u - 4, u + 6, v, if k % 3 == 0 { BARK } else { SLATE + 3 });
+            g.span(u - 3, u + 5, v, if k % 3 == 0 { BARK } else { SLATE + 3 });
             if k % 4 == 0 {
-                g.rect(u - 4, v - 3, 2, 6, BARK);
-                g.rect(u + 4, v - 3, 2, 6, BARK);
-                g.dot(u - 4, v - 3, STUCCO + 1);
-                g.dot(u + 4, v - 3, STUCCO + 1);
+                g.rect(u - 3, v - 3, 2, 5, BARK);
+                g.rect(u + 3, v - 3, 2, 5, BARK);
+                g.dot(u - 3, v - 3, STUCCO + 1);
+                g.dot(u + 3, v - 3, STUCCO + 1);
             }
         }
     }
-    for i in 0..9 {
-        let u = round(signed(key + 17 * i) * r as f32 * 1.56);
-        let v = round(signed(key + 41 * i + 7) * h as f32 * 1.4);
-        if u.abs() + 2 * v.abs() < r * 13 / 10 {
+    for i in 0..7 {
+        let u = signed(key + 17 * i) * rf * 1.56;
+        let v = signed(key + 41 * i + 7) * h * 1.4;
+        if u.abs() + 2. * v.abs() < rf * 1.3 {
             continue;
         }
-        let w = 2 + (i % 3) as i32;
-        let ox = x + u;
-        let oy = y + v;
-        g.oval(ox + 1, oy + 1, w + 3, 2, REEF + 4);
+        let (rp, rk) = project(wx + u, wy + v, 0.);
+        let w = round((2. + (i % 3) as f32) * rk / CAM_ZOOM).max(2);
+        let (ox, oy) = (round(rp.x), round(rp.y));
+        g.oval(ox + 1, oy + 1, w + 2, 2, REEF + 4);
         g.oval(ox, oy, w, 2, SLATE + 1);
         g.span(ox - w, ox + 1, oy - 1, SLATE + 4);
         g.span(ox - w - 2, ox + w - 2, oy + 2, REEF + 7);
@@ -476,13 +536,62 @@ fn swells(g: &mut Canvas, t: f32, dx: i32, dy: i32, theme: usize) {
         }
     }
 }
-fn island(g: &mut Canvas, x: i32, y: i32, r: i32, key: u32, t: f32) {
+fn island(g: &mut Canvas, wx: f32, wy: f32, r: i32, key: u32, t: f32) {
+    coast_rock(g, wx, wy, r, key, t);
+}
+
+// Mid-altitude volumetric cloud deck floating below the combat plane.
+// Sea shadows ride far underneath on wz=0 while soft low-contrast puffs sit at ALT_CLOUD.
+fn clouds(g: &mut Canvas, t: f32, ox: f32, oy: f32) {
+    let cw = 360.;
+    let ch = 300.;
+    let drift_x = ox * 1.15 - t * 14.;
+    let drift_y = oy * 1.15 - t * 6.;
+    let row0 = ((drift_y - 500.) / ch) as i32 - 1;
+    let row1 = ((drift_y + 340.) / ch) as i32 + 1;
+    let col0 = ((drift_x - 520.) / cw) as i32 - 1;
+    let col1 = ((drift_x + 520.) / cw) as i32 + 1;
     let top = g.top;
     let low = g.top + ROWS as i32;
-    if x < -r * 2 || x > WIDTH + r * 2 || y + 2 * r < top || y - r * 2 - 44 > low {
-        return;
+    for row in row0..=row1 {
+        for col in col0..=col1 {
+            let k = hash((row as u32).wrapping_mul(3571) ^ (col as u32).wrapping_mul(919) ^ 19231);
+            if k % 5 < 2 {
+                continue;
+            }
+            let wx = col as f32 * cw - drift_x + ((k % 150) as f32 - 75.);
+            let wy = row as f32 * ch - drift_y + (((k >> 8) % 130) as f32 - 65.);
+            if wy < -480. || wy > 330. || wx.abs() > 540. {
+                continue;
+            }
+            let (sh, shk) = project(wx + 32., wy + 28., 0.);
+            let (cp, cpk) = project(wx, wy, ALT_CLOUD);
+            if cp.y + 70. < top as f32 || cp.y - 70. > low as f32 {
+                if sh.y + 50. < top as f32 || sh.y - 50. > low as f32 {
+                    continue;
+                }
+            }
+            // Ground shadow cast across ocean and reefs below.
+            for j in 0..3 {
+                let s = (j as f32 - 1.) * 24.;
+                let rx = round((28. - j as f32 * 2.) * shk);
+                let ry = round((12. - j as f32) * shk);
+                g.oval(round(sh.x + s * shk), round(sh.y + (j % 2) as f32 * 5. * shk), rx.max(4), ry.max(2), DEEP + 1);
+            }
+            // Soft low-contrast cloud volume so enemy bullets stay dominant.
+            for j in 0..4 {
+                let oxp = [-26., 0., 25., 9.][j];
+                let oyp = [5., -4., 6., -9.][j];
+                let rx = round([26., 34., 24., 20.][j] * cpk).max(6);
+                let ry = round([10., 13., 9., 8.][j] * cpk).max(3);
+                let px = round(cp.x + oxp * cpk);
+                let py = round(cp.y + oyp * cpk);
+                g.oval(px, py + 3, rx, ry, SEA + 20);
+                g.oval(px, py, rx - 1, ry - 1, SEA + 25);
+                g.oval(px - 2, py - 2, (rx * 2 / 3).max(3), (ry * 2 / 3).max(2), REEF + 3);
+            }
+        }
     }
-    coast_rock(g, x, y, r, key, t);
 }
 // Weather stays underneath all targets and bullets. Two scrolling depths
 // use the sea palette so snow and rain cannot be mistaken for pickups.
@@ -601,17 +710,22 @@ pub fn sea(g: &mut Canvas, b: &Battle) {
     let dy = round(offset.y * 0.84 * ISO);
     let y0 = g.top;
     let y1 = g.top + ROWS as i32;
-    // Long bands of darker water move under the plane. Smaller waves drift
-    // independently in world space. All patches are regenerated from a tile ID.
+    // Perspective-compressed ocean bands: distant horizon rows darken softly
+    // and wavelets widen naturally toward the foreground.
     for y in y0..y1 {
-        let h = (y + dy) as f32;
-        let c = round(11. + 4. * sin(h * 0.024) + 1.8 * sin(h * 0.081 + t * 0.51));
+        let u = ((y as f32 + 44.) / 314.).clamp(0.14, 1.25);
+        let dist = 230. / u;
+        let h = dist * 0.72 + dy as f32;
+        let horizon = (1. - ((y as f32) / 56.).min(1.)) * 5.;
+        let c = round((11. - horizon).max(2.) + 3.8 * sin(h * 0.036) + 1.6 * sin(h * 0.11 + t * 0.55))
+            .clamp(1, 22);
         g.span(0, WIDTH, y, SEA + c as u8);
-        let x = round(sin(h * 0.046 + t * 0.4) * 11. + sin(h * 0.029) * 31.) - dx;
-        for k in x.div_euclid(270) - 2..=x.div_euclid(270) + 1 {
-            let u = x - k * 270;
-            g.span(u - 12, u + 44, y, SEA + (c + 2) as u8);
-            g.span(u + 61, u + 97, y, SEA + (c + 1) as u8);
+        let span_w = (270. * (0.58 + u * 0.55)) as i32;
+        let x = round(sin(h * 0.05 + t * 0.42) * 14. + sin(h * 0.029) * 28.) - dx;
+        for k in x.div_euclid(span_w) - 2..=x.div_euclid(span_w) + 2 {
+            let v = x - k * span_w;
+            g.span(v - 12, v + 40, y, SEA + (c + 2) as u8);
+            g.span(v + 56, v + 88, y, SEA + (c + 1) as u8);
         }
     }
     swells(
@@ -621,25 +735,25 @@ pub fn sea(g: &mut Canvas, b: &Battle) {
         round(offset.y * 0.52 * ISO),
         theme,
     );
-    for n in (y0 + dy - 5).div_euclid(6)..=(y1 + dy + 5).div_euclid(6) {
+    // Perspective-projected sea sparkles drifting across the water plane.
+    for n in (y0 + dy - 5).div_euclid(7)..=(y1 + dy + 5).div_euclid(7) {
         let k = hash(n as u32) & 0x00ffffff;
-        for j in (dx - 35).div_euclid(53)..=(WIDTH + dx + 35).div_euclid(53) {
+        for j in (dx - 35).div_euclid(58)..=(WIDTH + dx + 35).div_euclid(58) {
             let id = hash(k.wrapping_add(j as u32)) & 0x00ffffff;
-            let x = j * 53 + (id % 52) as i32 - dx + round(sin(t * 1.2 + (id % 81) as f32) * 3.);
-            let y = n * 6 - dy + (id % 7) as i32;
-            let len = (id / 31 % 14) as i32 + 2;
+            let sy = n * 7 - dy + (id % 6) as i32;
+            let u = ((sy as f32 + 44.) / 314.).clamp(0.25, 1.15);
+            let x = j * 58 + (id % 52) as i32 - dx + round(sin(t * 1.2 + (id % 81) as f32) * 3.);
+            let len = round(((id / 31 % 14) as f32 + 2.) * u).max(2);
             if id % 3 == 1 {
-                g.span(x - 2, x + len + 3, y - 1, SEA + 14);
+                g.span(x - 2, x + len + 2, sy - 1, SEA + 14);
                 let v = if sin(t * 1.2 + (id % 19) as f32) > 0.3 {
                     REEF + 3
                 } else {
                     SEA + 22
                 };
-                g.span(x + 5, x + 7 + len / 3, y + 1, v);
-                g.span(x + len + 3, x + len + 5, y, REEF + 1);
+                g.span(x + 4, x + 6 + len / 3, sy + 1, v);
                 if id % 15 == 1 {
-                    g.span(x - 3, x + 1, y + 2, REEF + 4);
-                    g.span(x + len - 2, x + len + 1, y - 1, REEF + 4);
+                    g.span(x - 2, x + 1, sy + 2, REEF + 4);
                 }
             }
             let wave = if id % 5 == 0 {
@@ -647,29 +761,39 @@ pub fn sea(g: &mut Canvas, b: &Battle) {
             } else {
                 SEA + 18 + ((id >> 6) % 7) as u8
             };
-            g.span(x, x + len, y, wave);
-            if id % 3 == 0 {
-                g.span(x - 5, x + len - 6, y + 2, SEA + 18);
-            }
+            g.span(x, x + len, sy, wave);
             if id % 24 == 0 && sin(t * 3. + (id & 255) as f32) > 0.22 {
-                g.spark(x + len / 2, y, 2, REEF + 6);
+                g.spark(x + len / 2, sy, if u > 0.7 { 2 } else { 1 }, REEF + 6);
             }
         }
     }
     weather(g, theme, t, dx, dy);
-    for row in (dy + y0 - 122).div_euclid(202)..=(dy + y1 + 150).div_euclid(202) {
-        for col in (dx - 167).div_euclid(286)..=(dx + WIDTH + 167).div_euclid(286) {
+    let ox = offset.x * 0.92;
+    let oy = offset.y * 0.92;
+    let row0 = ((oy - 540.) / 265.) as i32 - 1;
+    let row1 = ((oy + 360.) / 265.) as i32 + 1;
+    let col0 = ((ox - 540.) / 320.) as i32 - 1;
+    let col1 = ((ox + 540.) / 320.) as i32 + 1;
+    for row in row0..=row1 {
+        for col in col0..=col1 {
             let k = hash((row as u32).wrapping_mul(7919) ^ (col as u32).wrapping_mul(47) ^ 70399)
                 & 0x00ffffff;
-            let x = col * 286 - dx + (k % 82) as i32 + 43;
-            let y = row * 202 - dy + ((k >> 9) % 82) as i32 + 3;
-            island(g, x, y, 32 + (k % 24) as i32, k, t);
+            let wx = col as f32 * 320. - ox + ((k % 96) as f32 - 48.);
+            let wy = row as f32 * 265. - oy + (((k >> 9) % 88) as f32 - 44.);
+            if wy < -480. || wy > 330. || wx.abs() > 510. {
+                continue;
+            }
+            island(g, wx, wy, 32 + (k % 24) as i32, k, t);
             if k % 4 != 1 {
-                island(g, x + 64, y + 31, 13 + (k % 10) as i32, k + 77, t);
+                island(g, wx + 76., wy + 40., 13 + (k % 10) as i32, k + 77, t);
             }
             if k % 3 == 0 && !matches!(theme, 4 | 8) {
-                boat(g, x + 126, y - 28 + round(4. * sin(t * 0.8)));
+                let (bp, _) = project(wx + 132., wy - 28. + 5. * sin(t * 0.8), 0.);
+                if bp.y > -24. && bp.y < HEIGHT as f32 + 24. {
+                    boat(g, round(bp.x), round(bp.y));
+                }
             }
         }
     }
+    clouds(g, t, ox, oy);
 }

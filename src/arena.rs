@@ -15,12 +15,17 @@ use crate::{
 mod breakup;
 
 #[inline]
+fn proj_at(b: &Battle, v: Pt, z: f32) -> (P, f32) {
+    let q = v + b.screen;
+    project(q.x, q.y, z)
+}
+#[inline]
 fn xy(v: Pt) -> P {
-    p(240. + v.x, ORIGIN + v.y * ISO)
+    project(v.x, v.y, ALT_PLANE).0
 }
 #[inline]
 fn view(b: &Battle, v: Pt) -> P {
-    xy(v + b.screen)
+    proj_at(b, v, ALT_PLANE).0
 }
 #[inline]
 fn near(g: &Canvas, c: P, r: f32) -> bool {
@@ -71,19 +76,21 @@ fn jet(g: &mut Canvas, a: P, d: Pt, k: f32, ink: Ink, tip: Ink) {
     g.tri(base(-1., 1.), base(1., 1.), base(0., -7.), tip);
     g.line(a, base(0., -4.), WHITE);
 }
-fn shadow(g: &mut Canvas, c: P, d: Pt, r: f32) {
+fn shadow(g: &mut Canvas, b: &Battle, at: Pt, d: Pt, r: f32) {
+    let (sc, sk) = proj_at(b, at + pt(24., 18.), 0.);
+    if !near(g, sc, r * sk * 2.2 + 8.) {
+        return;
+    }
     let s = d.side();
-    let pt = |x: f32, y: f32| {
-        c.offset(
-            (s.x * x + d.x * y) * r + 4.,
-            (s.y * x + d.y * y) * r * ISO + 11.,
-        )
+    let pt3 = |x: f32, y: f32| {
+        let w = at + pt(24., 18.) + s * (x * r) + d * (y * r);
+        proj_at(b, w, 0.).0
     };
-    g.tri(pt(-1., -0.48), pt(0., 0.66), pt(1., -0.48), DEEP + 1);
-    g.tri(pt(-0.36, -0.94), pt(0., 0.22), pt(0.36, -0.94), DEEP + 1);
+    g.tri(pt3(-1., -0.48), pt3(0., 0.66), pt3(1., -0.48), DEEP + 1);
+    g.tri(pt3(-0.36, -0.94), pt3(0., 0.22), pt3(0.36, -0.94), DEEP + 1);
 }
 fn enemy(g: &mut Canvas, e: &Foe, t: f32, b: &Battle) {
-    let c = view(b, e.at);
+    let (c, persp) = proj_at(b, e.at, ALT_PLANE);
     let heavy = matches!(e.kind, TANK | ELITE);
     let d = e.delta;
     let k = match e.kind {
@@ -93,16 +100,23 @@ fn enemy(g: &mut Canvas, e: &Foe, t: f32, b: &Battle) {
         ACE => 0.91,
         _ => 0.92,
     };
-    if !near(g, c, 36. * k) {
+    let ext = 44. * k * persp + 12.;
+    shadow(g, b, e.at, d, 10. * k);
+    if !near(g, c, ext) {
         return;
     }
-    shadow(g, c, d, 10. * k);
     let side = d.side();
+    let bank = if matches!(e.kind, ACE | DART) {
+        sin(t * 2.8 + e.seed as f32) * 0.34
+    } else {
+        sin(t * 1.9 + e.seed as f32) * 0.16
+    };
+    let (cb, sb) = (cos(bank), sin(bank));
     let pt = |x: f32, y: f32, z: f32| {
-        c.offset(
-            (side.x * x + d.x * y) * k,
-            ((side.y * x + d.y * y) * ISO - z) * k,
-        )
+        let bx = x * cb;
+        let bz = z + x * sb;
+        let w = e.at + (side * bx + d * y) * k;
+        proj_at(b, w, ALT_PLANE + bz * k).0
     };
     let base = match e.kind {
         ACE => HAZARD,
@@ -208,6 +222,16 @@ fn enemy(g: &mut Canvas, e: &Foe, t: f32, b: &Battle) {
             }
         }
     }
+    // Volumetric armored belly underneath the swept wings for strong 3D read.
+    g.quad(
+        pt(0., 9., -4.),
+        pt(4., 0., -2.),
+        pt(0., -7., -3.),
+        pt(-4., 0., -2.),
+        INK,
+    );
+    g.tri(pt(0., 8., -4.), pt(0., -6., -3.), pt(-3., 0., -1.), mat(0));
+    g.tri(pt(0., 8., -4.), pt(0., -6., -3.), pt(3., 0., -1.), mat(1));
     g.quad(
         pt(0., 10., 1.),
         pt(3., 0., 2.),
@@ -252,14 +276,15 @@ fn enemy(g: &mut Canvas, e: &Foe, t: f32, b: &Battle) {
     }
 }
 fn boss(g: &mut Canvas, e: &Foe, b: &Battle) {
-    let c = view(b, e.at);
-    if !near(g, c, 141.) {
-        return;
-    }
+    let (c, _) = proj_at(b, e.at, ALT_BOSS);
     let t = b.time();
     let d = (O - e.at).unit();
     let u = d.side();
-    let pt = |x: f32, y: f32, z: f32| c.offset(x * u.x + y * d.x, (x * u.y + y * d.y) * ISO - z);
+    shadow(g, b, e.at, d, 56.);
+    if !near(g, c, 165.) {
+        return;
+    }
+    let pt = |x: f32, y: f32, z: f32| proj_at(b, e.at + u * x + d * y, ALT_BOSS + z).0;
     let hue = if b.long() && b.final_area() {
         GOLD
     } else {
@@ -267,7 +292,16 @@ fn boss(g: &mut Canvas, e: &Foe, b: &Battle) {
     };
     let base = [PURPLE, HAZARD, BLUE][b.phase()];
     let light = if e.flash >= 3 { IVORY + 7 } else { base + 6 };
-    shadow(g, c, d, 53.);
+    // Deep lower armored keel beneath the main hull gives the boss towering airship mass.
+    g.quad(
+        pt(-24., 12., -12.),
+        pt(24., 12., -12.),
+        pt(16., -24., -14.),
+        pt(-16., -24., -14.),
+        INK,
+    );
+    g.tri(pt(0., 30., -9.), pt(-22., 10., -12.), pt(0., -28., -13.), base);
+    g.tri(pt(0., 30., -9.), pt(22., 10., -12.), pt(0., -28., -13.), base + 1);
     if b.long() && (b.area >= 3 || b.final_area()) {
         let final_boss = b.final_area();
         let r = if final_boss { 69. } else { 59. };
@@ -323,8 +357,10 @@ fn boss(g: &mut Canvas, e: &Foe, b: &Battle) {
         }
     }
     for s in [-1., 1.] {
+        let pod = if s < 0. { 0 } else { 1 };
+        let intact = (b.boss_parts & (1 << pod)) != 0;
         let q = |x, y, z| pt(x * s, y, z);
-        if b.phase() == 1 {
+        if b.phase() == 1 && intact {
             let nose = q(33., 32., 4.);
             g.quad(nose, q(21., 0., 5.), q(34., -39., 6.), q(46., -6., 3.), INK);
             g.tri(nose, q(32., -33., 7.), q(23., 0., 6.), HAZARD + 5);
@@ -423,24 +459,67 @@ fn boss(g: &mut Canvas, e: &Foe, b: &Battle) {
                 }
             }
         }
-        // Armored weapons nacelles with spinning turbine blades.
-        for (x, y, r) in [(23., 0., 10), (39., -10., 6)] {
-            let a = q(x, y, 6.);
-            disk(g, a.offset(0., 3.), r + 2, INK);
-            disk(g, a, r + 1, light);
-            disk(g, a, r, METAL);
-            for k in 0..6 {
-                let angle = t * 4. * s + k as f32 * TAU / 6.;
-                let ray = |off: f32| {
-                    a.offset(
-                        cos(angle + off) * (r - 1) as f32,
-                        sin(angle + off) * (r - 1) as f32,
-                    )
-                };
-                g.tri(a, ray(0.), ray(0.51), base + 4);
+        // Armored weapons nacelles with spinning turbine blades, or a
+        // scorched severed stump once the wing pod has been broken off.
+        if intact {
+            let pod_low = b.part_hp[pod] * 10 < b.boss_hp;
+            for (x, y, r) in [(23., 0., 10), (39., -10., 6)] {
+                let a = q(x, y, 6.);
+                disk(g, a.offset(0., 3.), r + 2, INK);
+                disk(
+                    g,
+                    a,
+                    r + 1,
+                    if pod_low && (b.ticks / 6) % 2 == 0 {
+                        ORANGE
+                    } else {
+                        light
+                    },
+                );
+                disk(g, a, r, METAL);
+                for k in 0..6 {
+                    let angle = t * 4. * s + k as f32 * TAU / 6.;
+                    let ray = |off: f32| {
+                        a.offset(
+                            cos(angle + off) * (r - 1) as f32,
+                            sin(angle + off) * (r - 1) as f32,
+                        )
+                    };
+                    g.tri(a, ray(0.), ray(0.51), base + 4);
+                }
+                disk(g, a, 3, if pod_low { CORAL } else { hue });
+                disk(g, a, 1, WHITE);
             }
-            disk(g, a, 3, hue);
-            disk(g, a, 1, WHITE);
+            if pod_low {
+                let f = fract(t * 2.1 + s * 0.3);
+                let sp = q(24. + f * 6., -2. - f * 10., 7.);
+                disk(g, sp, 2, if f < 0.4 { GOLD } else { ORANGE });
+            }
+        } else {
+            // Jagged scorched wing stump with exposed glowing ribs.
+            g.quad(
+                q(16., 6., 5.),
+                q(27., 2., 5.),
+                q(24., -9., 6.),
+                q(14., -6., 6.),
+                INK,
+            );
+            g.tri(q(16., 4., 5.), q(26., 0., 5.), q(17., -6., 6.), METAL + 1);
+            g.line(q(25., 2., 5.), q(23., -8., 6.), SCARLET + 5);
+            g.line(q(24., 1., 6.), q(21., -6., 6.), ORANGE);
+            for j in 0..3 {
+                let f = fract(t * 1.9 + j as f32 * 0.33 + s * 0.17);
+                let at = q(22. + f * 5., -3. - f * 14., 6. + f * 7.);
+                disk(
+                    g,
+                    at,
+                    2 + round(f * 1.5),
+                    if f < 0.3 { ORANGE } else { METAL + 1 },
+                );
+                if f < 0.45 {
+                    disk(g, at, 1, GOLD);
+                }
+            }
         }
         g.quad(
             q(9., 23., 3.),
@@ -475,8 +554,25 @@ fn boss(g: &mut Canvas, e: &Foe, b: &Battle) {
         base + 3,
     );
     let core = pt(0., 0., 8.);
-    let angry = e.hp * 2 < b.boss_hp;
-    let rim = if angry { ORANGE } else { hue };
+    let exposed = b.boss_parts == 0;
+    let angry = e.hp * 2 < b.boss_hp || exposed;
+    let rim = if exposed {
+        CORAL
+    } else if angry {
+        ORANGE
+    } else {
+        hue
+    };
+    if exposed {
+        loop_line(
+            g,
+            core,
+            21. + 2. * sin(t * 9.),
+            (21. + 2. * sin(t * 9.)) * 0.89,
+            24,
+            if (b.ticks / 4) % 2 == 0 { PAPER } else { CORAL },
+        );
+    }
     for j in 0..8 {
         let start = t * if angry { -1.82 } else { -0.84 } + j as f32 * PI * 0.25;
         let q = |r: f32, a: f32| core.offset(r * cos(a), r * sin(a) * 0.89);
@@ -528,16 +624,30 @@ fn boss(g: &mut Canvas, e: &Foe, b: &Battle) {
         };
         match b.phase() {
             2 => {
+                let twist = if b.boss_parts == 0 { 0.41 } else { 0.27 };
                 for k in 0..6 {
-                    let v = circle(k as f32 * TAU / 6. + e.volley as f32 * 0.27);
+                    let v = circle(k as f32 * TAU / 6. + e.volley as f32 * twist);
                     aim(e.at + v * 24., v);
                 }
             }
             1 => {
                 for s in [-1., 1.] {
+                    let pod = if s < 0. { 0 } else { 1 };
+                    if (b.boss_parts & (1 << pod)) == 0 {
+                        continue;
+                    }
                     let src = e.at + d.side() * (s * 33.);
                     for j in -1..=1 {
                         aim(src, (O - src).unit().rot(j as f32 * 0.47 + s * 0.11));
+                    }
+                }
+                if b.boss_parts == 0 {
+                    for j in [-0.45, -0.15, 0.15, 0.45] {
+                        aim(e.at + d * 16., d.rot(j));
+                    }
+                } else if b.boss_parts != 3 {
+                    for j in [-0.14, 0.14] {
+                        aim(e.at + d * 16., d.rot(j));
                     }
                 }
             }
@@ -550,7 +660,16 @@ fn boss(g: &mut Canvas, e: &Foe, b: &Battle) {
             }
             _ => {
                 for s in [-1., 1.] {
+                    let pod = if s < 0. { 0 } else { 1 };
+                    if (b.boss_parts & (1 << pod)) == 0 {
+                        continue;
+                    }
                     aim(e.at + d.side() * (s * 18.), d.rot(s * 0.24));
+                }
+                if b.boss_parts != 3 {
+                    for s in [-0.16, 0.16] {
+                        aim(e.at + d * 14., d.rot(s));
+                    }
                 }
             }
         }
@@ -860,6 +979,7 @@ fn bursts(g: &mut Canvas, b: &Battle) {
                 }
             }
             K_LINK => {
+                forge::fx(g, forge::LINK, x, y, e.age, 42);
                 let c = crate::arsenal::hue(e.scale as usize);
                 for i in 0..4 {
                     let s = circle(i as f32 * PI * 0.5 + f * 1.5);
@@ -869,6 +989,31 @@ fn bursts(g: &mut Canvas, b: &Battle) {
                         disk(g, q, 1, PAPER);
                     }
                 }
+            }
+            K_SHATTER => {
+                forge::fx(g, forge::SHATTER, x, y, e.age, 76);
+                for j in 0..10 {
+                    let k = e.seed as u32 + j * 1847;
+                    let u = circle(rand(k) * TAU);
+                    let v = (18. + 42. * rand(k + 29)) * f * (2. - f);
+                    let q = a.offset(u.x * v, u.y * v * ISO - 12. * f + 24. * f * f);
+                    let tail = q.offset(-u.x * 7. * (1. - f), -u.y * 5. * (1. - f));
+                    g.line(tail, q, if f < 0.3 { WHITE } else { GOLD });
+                    if j % 2 == 0 {
+                        disk(g, q, if f < 0.5 { 2 } else { 1 }, METAL + 4);
+                    }
+                }
+            }
+            K_AWAKEN | K_LEVEL | K_REVIVE => {
+                forge::fx(g, forge::AWAKEN, x, y, e.age, 66);
+                let col = if e.kind == K_REVIVE {
+                    MINT
+                } else if e.kind == K_AWAKEN {
+                    GOLD
+                } else {
+                    CYAN
+                };
+                loop_line(g, a, rad, rad * ISO, 36, col);
             }
             K_SLICE => {
                 forge::fx(g, forge::BLADE, x, y, e.age, 64);
@@ -1008,21 +1153,25 @@ fn friendly(g: &mut Canvas, air: &mut Air, b: &Battle) {
     let xy = |q| view(b, q);
     let time = b.time();
     let dir = b.heading;
-    if near(g, xy(O), 58.) {
-        let q = |x: f32, y: f32| xy(dir * y + dir.side() * x + pt(9., 24.));
-        g.quad(q(-24., 4.), q(24., 4.), q(22., -2.), q(-22., -2.), DEPTH);
-        g.quad(q(-4., 12.), q(4., 12.), q(2., -16.), q(-2., -16.), DEPTH);
-        g.quad(q(-8., -12.), q(8., -12.), q(6., -16.), q(-6., -16.), DEPTH);
+    let (shc, shk) = proj_at(b, pt(24., 18.), 0.);
+    if near(g, shc, 58.) {
+        let q = |x: f32, y: f32| proj_at(b, dir * y + dir.side() * x + pt(24., 18.), 0.).0;
+        g.quad(q(-24., 4.), q(24., 4.), q(22., -2.), q(-22., -2.), DEEP + 1);
+        g.quad(q(-4., 12.), q(4., 12.), q(2., -16.), q(-2., -16.), DEEP + 1);
+        g.quad(q(-8., -12.), q(8., -12.), q(6., -16.), q(-6., -16.), DEEP + 1);
+        let _ = shk;
     }
-    // The screen Y axis is opposite world Z. A right-handed orthogonal
-    // frame keeps the fuselage and wings perpendicular at diagonal headings.
+    // Right-handed aircraft frame with real 3D bank and elevator pitch.
     let u = v(-dir.y, 0., -dir.x);
-    let z = v(dir.x, 0., -dir.y);
-    let bank = b.bank * 0.65;
-    let world_x = u * cos(bank) - Y * sin(bank);
-    let world_y = Y * cos(bank) + u * sin(bank);
-    let elev = sqrt(1. - ISO * ISO);
-    let view = |q: V| v(q.x, q.y * elev + q.z * ISO, q.z * elev - q.y * ISO);
+    let z0 = v(dir.x, 0., -dir.y);
+    let bank = b.bank * 0.78;
+    let pitch = (b.speed.y / 165.).clamp(-0.28, 0.28);
+    let z = (z0 * cos(pitch) + Y * sin(pitch)).norm();
+    let y0 = (Y * cos(pitch) - z0 * sin(pitch)).norm();
+    let world_x = u * cos(bank) - y0 * sin(bank);
+    let world_y = y0 * cos(bank) + u * sin(bank);
+    let elev = sqrt(1. - CAM_PITCH * CAM_PITCH);
+    let view = |q: V| v(q.x, q.y * elev + q.z * CAM_PITCH, q.z * elev - q.y * CAM_PITCH);
     let m = Basis {
         p: v(0., 0., 0.),
         x: view(world_x),
@@ -1031,9 +1180,9 @@ fn friendly(g: &mut Canvas, air: &mut Air, b: &Battle) {
     };
     let cam = Camera {
         eye: v(0., 0., -26.),
-        cx: 240. + b.recoil.x + b.screen.x,
-        hy: ORIGIN + (b.recoil.y + b.screen.y) * ISO,
-        f: 288.,
+        cx: 240. + (b.recoil.x + b.screen.x) * CAM_ZOOM,
+        hy: CAM_ORIGIN_Y + (b.recoil.y + b.screen.y) * CAM_PITCH * CAM_ZOOM,
+        f: 288. * CAM_ZOOM,
     };
     let fly = sqrt(b.speed.len2()) / 120.;
     if fly > 0.18 {
@@ -1045,7 +1194,7 @@ fn friendly(g: &mut Canvas, air: &mut Air, b: &Battle) {
             for j in 1..=5 {
                 let f = j as f32 * 0.2;
                 let r = dir.rot(-bank * 2.1 * f);
-                let a = tip.offset(-r.x * fly * f * 29., -r.y * ISO * fly * f * 29.);
+                let a = tip.offset(-r.x * fly * f * 29. * CAM_ZOOM, -r.y * CAM_PITCH * fly * f * 29. * CAM_ZOOM);
                 g.line(last, a, if j < 3 { TRAIL + 2 } else { REEF + 6 - j as u8 });
                 last = a;
             }
@@ -1188,23 +1337,35 @@ fn air_raid(g: &mut Canvas, b: &Battle) {
     let fade = strike.timer as f32 / strike.span as f32;
     let r = strike.radius();
     for j in 0..strike.count() {
-        let c = view(b, strike.center(j));
-        // The diving tracer can intersect a strip far above its target.
-        if !near(g, c, r + 11.)
+        let world_c = strike.center(j);
+        let (c, ck) = proj_at(b, world_c, ALT_PLANE);
+        let (sea_c, sk) = proj_at(b, world_c, 0.);
+        let rs = r * ck;
+        let rs_sea = r * sk;
+        // Include sea-level anchor and diving bomb altitude in strip culling.
+        if !near(g, c, rs + 18.)
+            && !near(g, sea_c, rs_sea + 18.)
             && !(strike.timer <= 10
-                && near(g, c.offset(0., -(strike.timer as f32) * 12. - 14.5), 19.))
+                && near(g, proj_at(b, world_c, ALT_PLANE + strike.timer as f32 * 14.).0.offset(0., -14.5), 24.))
         {
             continue;
         }
-        let q = |a: f32, k: f32| c.offset(cos(a) * k, sin(a) * k * ISO);
+        // Ground-plane anchor ring + four vertical beams connecting sea and sky.
+        loop_line(g, sea_c, rs_sea, rs_sea * CAM_PITCH, 20, if active { HAZARD + 2 } else { DEEP + 2 });
+        let q = |a: f32, k: f32| c.offset(cos(a) * k, sin(a) * k * CAM_PITCH);
+        let q_sea = |a: f32, k: f32| sea_c.offset(cos(a) * k, sin(a) * k * CAM_PITCH);
+        for n in 0..4 {
+            let a = if active { 0. } else { fade * 2.75 } + n as f32 * PI * 0.5;
+            g.line(q_sea(a, rs_sea), q(a, rs), if active { HAZARD + 3 } else { REEF + 3 });
+        }
         // Show progress with a broken outer rim. Gold tracks the player,
         // while fixed marks and a red centre cross indicate a locked site.
         let theta = if active { 0. } else { fade * 2.75 };
         for i in 0..16 {
             let a = theta + TAU * i as f32 / 16.;
             let highlighted = (i as f32) < fade * 16.;
-            let leading = q(a, r + 3.);
-            let trailing = q(a + 0.215, r + 3.);
+            let leading = q(a, rs + 3.);
+            let trailing = q(a + 0.215, rs + 3.);
             tracer(
                 g,
                 leading,
@@ -1230,8 +1391,8 @@ fn air_raid(g: &mut Canvas, b: &Battle) {
         if active && strike.timer < 21 {
             let (x, y) = pos(c);
             for i in -6..=6 {
-                let half = round(r * sqrt(1. - sq(i as f32 / 7.)));
-                let row = y + round(r * ISO * i as f32 / 7.);
+                let half = round(rs * sqrt(1. - sq(i as f32 / 7.)));
+                let row = y + round(rs * CAM_PITCH * i as f32 / 7.);
                 if row >= g.top && row < g.top + ROWS as i32 {
                     for dx in (-half..=half).step_by(5) {
                         g.dot(x + dx, row, HAZARD + 5);
@@ -1239,24 +1400,24 @@ fn air_raid(g: &mut Canvas, b: &Battle) {
                 }
             }
         }
-        loop_line(g, c, r + 1., (r + 1.) * ISO, 30, INK);
-        loop_line(g, c, r, r * ISO, 30, col);
+        loop_line(g, c, rs + 1., (rs + 1.) * CAM_PITCH, 30, INK);
+        loop_line(g, c, rs, rs * CAM_PITCH, 30, col);
         loop_line(
             g,
             c,
-            r * fade,
-            r * fade * ISO,
+            rs * fade,
+            rs * fade * CAM_PITCH,
             20,
             if active { PINK } else { PAPER },
         );
         for n in 0..4 {
             let a = theta + n as f32 * PI * 0.5;
-            g.tri(q(a, r - 6.), q(a - 0.16, r + 7.), q(a + 0.16, r + 7.), INK);
-            g.tri(q(a, r - 4.), q(a - 0.11, r + 5.), q(a + 0.11, r + 5.), col);
-            g.line(q(a, r), q(a, r + 5.), WHITE);
+            g.tri(q(a, rs - 5.), q(a - 0.16, rs + 6.), q(a + 0.16, rs + 6.), INK);
+            g.tri(q(a, rs - 3.), q(a - 0.11, rs + 4.), q(a + 0.11, rs + 4.), col);
+            g.line(q(a, rs), q(a, rs + 4.), WHITE);
         }
         if strike.timer <= 10 {
-            let top = c.offset(0., -(strike.timer as f32) * 12.);
+            let top = proj_at(b, world_c, ALT_PLANE + strike.timer as f32 * 14.).0;
             g.tri(
                 top.offset(-3.8, -2.),
                 top.offset(3.8, -2.),
@@ -1291,10 +1452,11 @@ pub fn draw(g: &mut Canvas, air: &mut Air, b: &Battle) {
     blades(g, b);
     bursts(g, b);
     breakup::draw(g, b);
+    breakup::draw_pods(g, b);
     if b.pulse > 0 {
-        let r = (37. - b.pulse as f32) * 9.;
-        loop_line(g, xy(O), r, r * ISO, 56, GOLD);
-        loop_line(g, xy(O), r * 0.986, r * ISO * 0.986, 56, WHITE);
+        let r = (37. - b.pulse as f32) * 9. * CAM_ZOOM;
+        loop_line(g, xy(O), r, r * CAM_PITCH, 56, GOLD);
+        loop_line(g, xy(O), r * 0.986, r * CAM_PITCH * 0.986, 56, WHITE);
     }
     air_raid(g, b);
     friendly(g, air, b);
@@ -1302,17 +1464,18 @@ pub fn draw(g: &mut Canvas, air: &mut Air, b: &Battle) {
         if q.ttl == 0 {
             continue;
         }
-        let a = view(b, q.at);
+        let (a, ek) = proj_at(b, q.at, ALT_PLANE);
         if !near(g, a, 18.) {
             continue;
         }
-        let v = pt(q.v.x, q.v.y * ISO).unit();
-        let back = a.offset(-v.x * 11., -v.y * 11.);
-        tracer(g, back, a, 1.8, HAZARD + 2, PINK);
-        disk(g, a, 6, INK);
-        disk(g, a, 5, HAZARD + 3);
-        disk(g, a, 4, CORAL);
-        disk(g, a.offset(-0.6, -0.7), 3, PINK);
+        let v = pt(q.v.x, q.v.y * CAM_PITCH).unit();
+        let back = a.offset(-v.x * 11. * ek, -v.y * 11. * ek);
+        let rad = round(5.5 * ek).max(3);
+        tracer(g, back, a, (1.8 * ek).max(1.2), HAZARD + 2, PINK);
+        disk(g, a, rad + 1, INK);
+        disk(g, a, rad, HAZARD + 3);
+        disk(g, a, (rad - 1).max(2), CORAL);
+        disk(g, a.offset(-0.5, -0.6), (rad - 2).max(2), PINK);
         disk(g, a, 2, PAPER);
         disk(g, a.offset(-1., -1.), 1, WHITE);
     }
@@ -1323,6 +1486,16 @@ pub fn draw(g: &mut Canvas, air: &mut Air, b: &Battle) {
     g.disc(cx, cy, 2, INK);
     g.disc(cx, cy, 1, if b.flash > 0 { RED } else { MINT });
     g.dot(cx, cy, WHITE);
+
+    // Sparse foreground high-altitude wind wisps along outer edges for 4-layer depth.
+    for i in 0..8 {
+        let side = if i % 2 == 0 { 0 } else { 422 };
+        let k = i * 97 + 503;
+        let x = round(rand(k) * 56. - b.sky.x * 0.28).rem_euclid(58) + side;
+        let y = round(fract(rand(k + 3) + (t * 0.85 - b.sky.y * 0.0042)) * 286.) - 8;
+        let len = 10 + (i % 3) as i32 * 5;
+        g.linei(x, y, x - 2, y + len, TRAIL + 1);
+    }
 
     if b.flash > 6 {
         for i in 0..3 {

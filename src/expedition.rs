@@ -5,7 +5,7 @@ use super::*;
 pub const QUICK: usize = 2;
 pub const LEGS: [u32; 4] = [9, 12, 3, 6];
 pub const ROUTES: [&str; 4] = ["风暴远征", "极限航程", "闪电快战", "巡航考验"];
-pub const LENGTHS: [&str; 4] = ["约16分钟", "约23分钟", "约2分钟", "约11分钟"];
+pub const LENGTHS: [&str; 4] = ["约8分钟", "约11分钟", "约2分钟", "约5分钟"];
 pub const EVENTS: [&str; 5] = ["突袭", "合围", "重装", "蜂群", "俯冲"];
 pub const WATERS: [&str; 9] = [
     "碧潮海域",
@@ -84,7 +84,7 @@ impl Battle {
         LEGS[self.route]
     }
     pub fn duration(&self) -> u32 {
-        [92, 100, 30, 92][self.route] * 60
+        [46, 52, 22, 38][self.route] * 60
     }
     pub fn score_slot(&self) -> usize {
         self.route * 2 + self.hard as usize
@@ -118,13 +118,13 @@ impl Battle {
             return self.build.need();
         }
         let n = (self.build.level - 1).min(70) as u32;
-        let rate = [100, 145, 100, 70][self.route];
+        let rate = [58, 82, 76, 48][self.route];
         (5 + (7 * n + n * n * 2 / 5) * rate / 100).min(1500) as u16
     }
     pub fn support(&self) -> u32 {
         self.duration()
             + if self.long() {
-                (22 + self.threat()) * 60
+                (24 + self.threat()) * 60
             } else {
                 420
             }
@@ -209,7 +209,7 @@ impl Battle {
                 4 => v.rot(k * 0.081),
                 _ => v.rot(k * 0.134),
             };
-            let edge = (255. / dir.x.abs().max(0.01)).min(191. / dir.y.abs().max(0.01));
+            let edge = (312. / dir.x.abs().max(0.01)).min(238. / dir.y.abs().max(0.01));
             self.spawn_at(dir * (edge * (1. + rand(self.rng) * 0.085)), kind);
         }
     }
@@ -237,24 +237,25 @@ impl Battle {
                 }
                 self.sound(1);
                 if strike.dangerous() {
-                    self.take_hit();
+                    self.take_hit_dmg(if self.still_ticks > 45 { 2 } else { 1 });
                 } else {
                     self.dodges = self.dodges.saturating_add(1);
                     self.evaded = 48;
-                    self.energy = (self.energy + 8).min(100);
+                    self.energy = (self.energy + 12).min(100);
                     self.score = self.score.saturating_add(250);
                 }
             }
             return;
         }
-        self.next_strike = self.next_strike.saturating_sub(1);
+        let dec = if self.still_ticks > 75 { 2 } else { 1 };
+        self.next_strike = self.next_strike.saturating_sub(dec);
         if self.next_strike > 0 || self.boss_soon {
             return;
         }
         let d = self.threat().min(10);
         let chief = self.boss();
         let hard = self.hard as u32;
-        let span = (103 - 3 * d - 6 * hard - 5 * chief as u32) as u8;
+        let span = (90 - 3 * d - 7 * hard - 5 * chief as u32).max(48) as u8;
         let mut layout = match d {
             1 | 2 => 0,
             3 | 4 => 1,
@@ -263,13 +264,8 @@ impl Battle {
         if chief && d >= 3 {
             layout = 3;
         }
-        // The second half targets a projected position. Change heading after
-        // the reticle turns red to evade. The last frames never retarget.
-        let predict = if d >= 4 && (self.hard || self.barrages % 2 == 0) {
-            (57 - d - 4 * hard) as u8
-        } else {
-            0
-        };
+        // Track early and lock before impact so camping gets punished immediately.
+        let predict = (50 - d - 4 * hard).max(26) as u8;
         self.strike = Strike {
             at: self.speed * (predict as f32 * TICK),
             dir: circle((self.next() % 100) as f32 * 0.0314),
@@ -279,9 +275,9 @@ impl Battle {
             predict,
         };
         self.next_strike = if chief {
-            236 - 7 * d - 26 * hard
+            (190 - 6 * d - 22 * hard).max(96)
         } else {
-            802 - 48 * d - 108 * hard
+            (390 - 25 * d - 55 * hard).max(150)
         };
         self.sound(6);
     }

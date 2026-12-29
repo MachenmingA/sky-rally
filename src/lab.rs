@@ -421,3 +421,16 @@ pub extern "C" fn next_partner(src: usize) -> i32 {
         .map(|v| v as i32)
         .unwrap_or(-1)
 }
+#[no_mangle]
+pub extern "C" fn boss_break_state(ptr: *mut u32) {
+    let b = &game().combat;
+    let data = [
+        b.boss_parts as u32,
+        b.part_hp[0].max(0) as u32,
+        b.part_hp[1].max(0) as u32,
+        b.parts_broken as u32,
+        b.pod_wreck[0].life as u32,
+        b.pod_wreck[1].life as u32,
+    ];
+    unsafe { copy_nonoverlapping(data.as_ptr(), ptr, data.len()) }
+}

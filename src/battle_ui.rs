@@ -260,7 +260,7 @@ fn menu(g: &mut Canvas, f: &Flight) {
     }
     key(g, 52, 200, "SPACE", INK);
     g.text(55, 200, "SPACE", WHITE);
-    g.text(102, 200, "开始割草", INK);
+    g.text(102, 200, "开始出击", INK);
     let chip = if hover(f, ROUTE) { TEAL } else { INK };
     g.panel(191, 191, 168, 36, 0.2, NAVY);
     g.panel(191, 189, 168, 35, 0.2, chip);
@@ -301,11 +301,11 @@ fn menu(g: &mut Canvas, f: &Flight) {
         249,
         "V",
         if b.hard {
-            "挑战模式"
+            "王牌模式"
         } else {
-            "解压模式"
+            "标准模式"
         },
-        if b.hard { RED } else { MINT },
+        if b.hard { RED } else { CYAN },
     );
     tab(
         g,
@@ -403,10 +403,33 @@ fn top(g: &mut Canvas, f: &Flight) {
     }
     if b.boss() {
         let q = &b.enemies[b.boss_slot as usize];
-        g.panel(134, 5, 194, 27, 0.17, INK);
-        g.spaced(146, 11, "BOSS", 2, PINK);
+        let admiral = if b.long() { b.region() } else { b.phase() };
+        g.panel(126, 5, 212, 28, 0.17, INK);
+        crate::forge::emblem(g, admiral, 142, 19, 20);
+        crate::forge::emblem(
+            g,
+            if b.boss_parts & 1 != 0 {
+                crate::forge::POD_ON
+            } else {
+                crate::forge::POD_OFF
+            },
+            163,
+            14,
+            11,
+        );
+        crate::forge::emblem(
+            g,
+            if b.boss_parts & 2 != 0 {
+                crate::forge::POD_ON
+            } else {
+                crate::forge::POD_OFF
+            },
+            176,
+            14,
+            11,
+        );
         g.centered(
-            239,
+            236,
             8,
             if b.long() {
                 ADMIRALS[b.region()]
@@ -415,21 +438,21 @@ fn top(g: &mut Canvas, f: &Flight) {
             },
             WHITE,
         );
-        clock(g, 282, 8, f.ticks / 120, GOLD);
+        clock(g, 294, 8, f.ticks / 120, GOLD);
         bar(
             g,
-            145,
-            22,
-            174,
+            157,
+            23,
+            172,
             5,
             q.hp as f32 / b.boss_hp.max(1) as f32,
             CORAL,
         );
-        let start = round(174. * q.hp as f32 / b.boss_hp as f32);
-        let end = round(174. * b.boss_trail as f32 / b.boss_hp as f32);
-        g.rect(145 + start, 22, end - start, 5, GOLD);
+        let start = round(172. * q.hp as f32 / b.boss_hp as f32);
+        let end = round(172. * b.boss_trail as f32 / b.boss_hp as f32);
+        g.rect(157 + start, 23, end - start, 5, GOLD);
         if end > start {
-            g.rect(145 + start, 22, 1, 5, WHITE);
+            g.rect(157 + start, 23, 1, 5, WHITE);
         }
     } else {
         g.panel(126, 5, 212, 24, 0.17, INK);
@@ -685,7 +708,13 @@ fn gauge(g: &mut Canvas, f: &Flight) {
         } else if b.note_time > 0 {
             let id = b.item as usize;
             g.panel(163, 35, 151, 21, 0.21, INK);
-            if b.note == K_REVIVE {
+            if b.note == K_POD_LEFT {
+                g.centered(240, 40, "左翼破甲   核心过载", GOLD);
+            } else if b.note == K_POD_RIGHT {
+                g.centered(240, 40, "右翼破甲   核心过载", GOLD);
+            } else if b.note == K_POD_ALL {
+                g.centered(240, 40, "双翼全毁   全力突击", CORAL);
+            } else if b.note == K_REVIVE {
                 g.centered(240, 40, "满血复飞   进化保留", MINT);
             } else {
                 let advanced = b.note == K_AWAKEN;
@@ -1340,11 +1369,11 @@ fn pause(g: &mut Canvas, f: &Flight) {
         CX,
         239,
         if b.hard {
-            "挑战模式   耐久耗尽结束"
+            "王牌模式   高烈度弹幕挑战"
         } else {
-            "解压模式   原地复飞保留进化"
+            "标准模式   耐久耗尽结束"
         },
-        if b.hard { PINK } else { MINT },
+        if b.hard { PINK } else { CYAN },
     );
 }
 fn debrief(g: &mut Canvas, f: &Flight) {
@@ -1354,7 +1383,7 @@ fn debrief(g: &mut Canvas, f: &Flight) {
     g.big(
         240,
         38,
-        if won { "海域全清" } else { "挑战结束" },
+        if won { "海域全清" } else { "战机坠毁" },
         if won { GOLD } else { PAPER },
     );
     clock(g, 98, 44, f.ticks / 120, GOLD);
@@ -1389,7 +1418,7 @@ fn guide(g: &mut Canvas) {
         ("空格 / 右键", "能量满时释放脉冲   清弹并吸取经验"),
         ("1 / 2 / 3", "选武器或强化   武器三级自动觉醒"),
         ("F / T", "换一批卡牌   切换手选或自动进化"),
-        ("Q / V", "菜单切换航线和难度   解压可复飞"),
+        ("Q / V", "菜单切换航线和难度   标准 / 王牌"),
         ("P / R / M", "暂停   重开   切换音效"),
         ("G / C", "进化图鉴   任意二级武器自由联动"),
     ]

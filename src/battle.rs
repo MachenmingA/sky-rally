@@ -29,7 +29,6 @@ pub const NANO: u8 = 4;
 pub const TICK: f32 = 1. / 60.;
 pub const ROUND_TIME: u32 = 30 * 60;
 pub const BOT: u32 = 1 << 21;
-pub const ORIGIN: f32 = 137.;
 pub const ISO: f32 = 0.76;
 pub const NONE: u8 = 255;
 pub const K_BOOM: u8 = 0;
@@ -46,6 +45,10 @@ pub const K_LOOT: u8 = 11;
 pub const K_LIGHT: u8 = 12;
 pub const K_LINK: u8 = 13;
 pub const K_SLICE: u8 = 14;
+pub const K_SHATTER: u8 = 15;
+pub const K_POD_LEFT: u8 = 16;
+pub const K_POD_RIGHT: u8 = 17;
+pub const K_POD_ALL: u8 = 18;
 pub const NORMAL: u8 = 1;
 pub const MISSILE: u8 = 2;
 pub const SCOUT: u8 = 3;
@@ -185,11 +188,21 @@ pub struct Bolt {
 // slot capacity in the shared burst pool, or additional simulation ticks.
 pub const BREAKUP_TIME: u8 = 74;
 pub const CORE_DELAY: u8 = 16;
+pub const POD_BREAK_TIME: u8 = 54;
 #[derive(Clone, Copy, Default)]
 pub struct Wreck {
     pub at: Pt,
     pub forward: Pt,
     pub phase: usize,
+    pub life: u8,
+}
+#[derive(Clone, Copy, Default)]
+pub struct PodWreck {
+    pub at: Pt,
+    pub side: Pt,
+    pub forward: Pt,
+    pub sign: i8,
+    pub phase: u8,
     pub life: u8,
 }
 
@@ -202,6 +215,7 @@ pub struct Battle {
     pub route: usize,
     pub strike: Strike,
     pub next_strike: u32,
+    pub still_ticks: u16,
     pub barrages: u16,
     pub dodges: u16,
     pub elites: u16,
@@ -258,6 +272,10 @@ pub struct Battle {
     pub boss_slot: u8,
     pub boss_hp: i32,
     pub boss_trail: i32,
+    pub boss_parts: u8,
+    pub part_hp: [i32; 2],
+    pub parts_broken: u16,
+    pub pod_wreck: [PodWreck; 2],
     pub boss_loot: bool,
     pub boss_soon: bool,
     pub wreck: Wreck,
@@ -303,7 +321,7 @@ impl Battle {
         self.plans = plans;
         self.planned_first = planned_first;
         self.priority = priority;
-        self.next_strike = 60 * 31;
+        self.next_strike = 60 * 6;
         self.loadout = primary;
         self.hard = hard;
         self.auto = auto;
@@ -311,7 +329,7 @@ impl Battle {
         self.rng = hash(seed);
         self.draft_rng = hash(seed ^ 0xca7538);
         self.build = Build::start(primary);
-        self.max_hp = if hard && !self.long() { 6 } else { 8 };
+        self.max_hp = if hard { 6 } else { 8 };
         self.hp = self.max_hp;
         self.shield = 65;
         self.energy = 64;
@@ -440,6 +458,10 @@ impl Battle {
             self.boss_slot = i as u8;
             self.boss_hp = hp;
             self.boss_trail = hp;
+            self.boss_parts = 0b11;
+            let pod_hp = (hp * 30 / 100).max(120);
+            self.part_hp = [pod_hp, pod_hp];
+            self.pod_wreck = [PodWreck::default(); 2];
             self.sound(6);
         }
         true
@@ -448,7 +470,7 @@ impl Battle {
         self.wave = self.wave.saturating_add(1);
         self.boss_soon = !self.boss() && self.wave >= self.duration() - 140;
         if self.wave >= self.duration() && !self.boss() {
-            let enemy = pt(0., -177.);
+            let enemy = pt(0., -215.);
             if self.spawn_at(enemy, BOSS) {
                 self.spawn = 88;
                 self.next_strike = self.next_strike.min(94);
@@ -502,7 +524,7 @@ impl Battle {
                 0.175
             };
             let dir = v.rot((n as f32 - (group - 1) as f32 * 0.5) * spread);
-            let edge = (254. / dir.x.abs().max(0.01)).min(190. / dir.y.abs().max(0.01));
+            let edge = (312. / dir.x.abs().max(0.01)).min(238. / dir.y.abs().max(0.01));
             self.spawn_at(dir * (edge * r), class);
         }
     }
@@ -516,7 +538,11 @@ impl Battle {
         if dir.len2() > 0. {
             dir = dir.unit();
         } else if input.pointer {
-            let target = pt(input.mx as f32 - 240., (input.my as f32 - ORIGIN) / ISO);
+            let target = pt(
+                (input.mx as f32 - 240.) / crate::coast::CAM_ZOOM,
+                (input.my as f32 - crate::coast::CAM_ORIGIN_Y)
+                    / (crate::coast::CAM_PITCH * crate::coast::CAM_ZOOM),
+            );
             if target.len2() > 20. {
                 dir = target * (1. / sqrt(target.len2()).max(46.));
             }
@@ -569,73 +595,121 @@ impl Battle {
     }
     fn enemy_fire(&mut self, e: &mut Foe) {
         let aim = (O - e.at).unit();
+        let lead = (O
+            + self.speed * (0.28 * (sqrt(e.at.len2()) / 90.).min(1.2))
+            - e.at)
+            .unit();
+        let target = if e.kind == ELITE
+            || (self.hard || self.threat() >= 3) && matches!(e.kind, ACE | BLIMP)
+        {
+            lead
+        } else {
+            aim
+        };
         if e.kind == ELITE {
             let n = if self.danger() >= 5. { 2 } else { 1 };
             for j in -n..=n {
-                self.enemy_round(e.at, aim.rot(j as f32 * 0.36), 70.);
+                self.enemy_round(e.at, target.rot(j as f32 * 0.34), 86.);
             }
-            e.reload = if self.hard { 65 } else { 93 };
+            e.reload = if self.hard { 52 } else { 72 };
         } else if e.kind == BOSS {
             let phase = self.phase();
+            let parts = self.boss_parts;
             let n = if e.hp < self.boss_hp / 2 { 2 } else { 1 };
             if phase == 2 {
                 // A rotating spiral with wide, clearly visible safe lanes.
+                let twist = if parts == 0 { 0.41 } else { 0.27 };
                 for j in 0..6 {
-                    let d = circle(j as f32 * TAU / 6. + e.volley as f32 * 0.27);
-                    self.enemy_round(e.at + d * 24., d, 60. + 10. * n as f32);
+                    let d = circle(j as f32 * TAU / 6. + e.volley as f32 * twist);
+                    self.enemy_round(e.at + d * 24., d, 70. + 11. * n as f32);
+                }
+                if parts == 0 && e.volley % 3 == 0 {
+                    for j in 0..4 {
+                        let d = circle(j as f32 * PI * 0.5 + e.volley as f32 * 0.35);
+                        self.enemy_round(e.at + d * 14., d, 99.);
+                    }
                 }
             } else if phase == 1 {
                 for s in [-1., 1.] {
+                    let pod = if s < 0. { 0 } else { 1 };
+                    if (parts & (1 << pod)) == 0 {
+                        continue;
+                    }
                     let from = e.at + aim.side() * (s * 33.);
                     for j in -1..=1 {
                         self.enemy_round(
                             from,
                             (O - from).unit().rot(j as f32 * 0.47 + s * 0.11),
-                            68. + n as f32 * 7.,
+                            78. + n as f32 * 8.,
                         );
+                    }
+                }
+                if parts == 0 {
+                    for j in [-0.45, -0.15, 0.15, 0.45] {
+                        self.enemy_round(e.at + aim * 16., target.rot(j), 90. + n as f32 * 6.);
+                    }
+                } else if parts != 3 {
+                    for j in [-0.14, 0.14] {
+                        self.enemy_round(e.at + aim * 16., target.rot(j), 90. + n as f32 * 6.);
                     }
                 }
             } else if e.volley % 3 == 0 {
                 let amount = 9 + phase * 3 + n * 2;
                 for j in 0..amount {
                     let a = TAU * j as f32 / amount as f32 + e.volley as f32 * 0.23;
-                    self.enemy_round(e.at, circle(a), 55. + 9. * phase as f32)
+                    self.enemy_round(e.at, circle(a), 64. + 10. * phase as f32)
                 }
             } else {
                 for wing in -1i32..=1 {
                     if wing == 0 && phase == 0 {
                         continue;
                     }
+                    let pod = if wing < 0 { 0 } else { 1 };
+                    if wing != 0 && (parts & (1 << pod)) == 0 {
+                        continue;
+                    }
                     self.enemy_round(
                         e.at + aim.side() * (wing as f32 * 18.),
-                        aim.rot(wing as f32 * 0.24),
-                        83. + (phase * 8) as f32,
+                        target.rot(wing as f32 * 0.24),
+                        95. + (phase * 9) as f32,
                     );
                     if phase == 2 {
-                        self.enemy_round(e.at, aim.rot(wing as f32 * 0.42 + 0.12), 62.)
+                        self.enemy_round(e.at, aim.rot(wing as f32 * 0.42 + 0.12), 72.)
+                    }
+                }
+                if parts != 3 {
+                    for s in [-0.16, 0.16] {
+                        self.enemy_round(e.at + aim * 14., target.rot(s), 101.);
+                    }
+                }
+                if parts == 0 && e.volley % 2 == 0 {
+                    for j in 0..6 {
+                        let a = TAU * j as f32 / 6. - e.volley as f32 * 0.37;
+                        self.enemy_round(e.at, circle(a), 74.);
                     }
                 }
             }
             e.reload = if phase == 2 {
                 if self.hard {
-                    19
+                    16
                 } else {
-                    28
+                    23
                 }
             } else if self.hard {
-                44
+                36
             } else {
-                61
+                48
             };
         } else {
             if e.kind == TANK {
                 for s in [-0.21, 0.21] {
-                    self.enemy_round(e.at, aim.rot(s), 62.)
+                    self.enemy_round(e.at, target.rot(s), 76.)
                 }
             } else {
-                self.enemy_round(e.at, aim, 61. + self.phase() as f32 * 5.);
+                let spd = 76. + self.phase() as f32 * 6. + if e.kind == ACE { 14. } else { 0. };
+                self.enemy_round(e.at, target, spd);
             }
-            e.reload = if self.hard { 120 } else { 165 };
+            e.reload = if self.hard { 84 } else { 116 };
         }
         if self.long() && e.kind == BOSS {
             let level = self.threat().min(10);
@@ -674,7 +748,8 @@ impl Battle {
             } else {
                 1.
             }
-            * if self.build.rank[SLOW] > 0 { 0.70 } else { 1. };
+            * if self.build.rank[SLOW] > 0 { 0.70 } else { 1. }
+            * if self.still_ticks > 75 { 1.32 } else { 1. };
         for i in 0..FOES {
             let mut e = self.enemies[i];
             if !e.alive() {
@@ -686,25 +761,25 @@ impl Battle {
             e.blade_lock = e.blade_lock.saturating_sub(1);
             e.at = e.at - motion;
             let d2 = e.at.len2();
-            if d2 > sq(355.) && e.kind != BOSS {
+            if d2 > sq(430.) && e.kind != BOSS {
                 // Recycle distant pursuers ahead of a travelling plane.
                 let u = self
                     .heading
                     .rot(signed(e.seed as u32 + e.ttl as u32) * 1.45);
-                e.at = u * (264. / u.x.abs().max(0.01)).min(212. / u.y.abs().max(0.01));
+                e.at = u * (318. / u.x.abs().max(0.01)).min(242. / u.y.abs().max(0.01));
             }
             let axis = (O - e.at).unit();
             let side = axis.side();
             let phase = self.ticks as f32 * 0.044 + e.seed as f32 * 3.11;
             let v = match e.kind {
-                DART => axis * (32. + e.seed as f32 * 0.050) + side * (sin(phase) * 7.),
-                BLIMP => axis * ((sqrt(d2) - 95.) * 1.15).clamp(-22., 34.) + side * 16.,
+                DART => axis * (42. + e.seed as f32 * 0.062) + side * (sin(phase) * 9.),
+                BLIMP => axis * ((sqrt(d2) - 102.) * 1.25).clamp(-26., 42.) + side * 19.,
                 ELITE => {
-                    axis * ((sqrt(d2) - 82.) * 1.3).clamp(-40., 92.)
-                        + side * (46. * sin(phase * 0.55))
+                    axis * ((sqrt(d2) - 86.) * 1.4).clamp(-45., 108.)
+                        + side * (52. * sin(phase * 0.6))
                 }
-                TANK => axis * 23.,
-                ACE => axis * 65. + side * (sin(phase * 1.65) * 36.),
+                TANK => axis * 30.,
+                ACE => axis * 82. + side * (sin(phase * 1.75) * 42.),
                 _ => {
                     axis * ((sqrt(d2) - 95.) * 2.7).clamp(-62., 168.)
                         + side
@@ -746,9 +821,9 @@ impl Battle {
                 e.delta = delta.unit();
             }
             e.at = e.at + delta * TICK;
-            if matches!(e.kind, BLIMP | TANK | BOSS | ELITE)
+            if matches!(e.kind, BLIMP | TANK | ACE | BOSS | ELITE)
                 && (e.freeze == 0 || self.long() && (e.kind == BOSS || e.kind == ELITE))
-                && d2 < sq(190.)
+                && d2 < sq(235.)
             {
                 e.reload = e.reload.saturating_sub(1);
                 if e.reload == 0 {
@@ -772,7 +847,7 @@ impl Battle {
             }
             p.at = p.at + p.v * slow - motion;
             p.ttl -= 1;
-            if p.at.len2() > sq(345.) {
+            if p.at.len2() > sq(420.) {
                 p.ttl = 0;
             } else if p.at.len2() < sq(9.) {
                 p.ttl = 0;
@@ -791,36 +866,26 @@ impl Battle {
         }
     }
     fn take_hit(&mut self) {
+        self.take_hit_dmg(1);
+    }
+    fn take_hit_dmg(&mut self, dmg: u16) {
         if self.shield != 0 || self.hp == 0 {
             return;
         }
-        self.hp -= 1;
+        self.hp = self.hp.saturating_sub(dmg);
         self.wounds = self.wounds.saturating_add(1);
-        self.shield = if self.long() && self.danger() < 1.7 {
-            130
-        } else if self.hard {
-            68
-        } else {
-            101
-        } + self.build.rank[DASH] as u16 * 21;
+        self.shield = if self.hard { 64 } else { 80 } + self.build.rank[DASH] as u16 * 16;
         self.flash = 14;
         self.sound(3);
         self.hit_stop(2, 1.9, self.heading * (-1.));
         self.clear_pellets(64.);
-        if self.hp == 0 {
-            if self.build.rank[PHOENIX] != 0 && !self.build.revived {
-                self.build.revived = true;
-                self.hp = self.max_hp;
-                self.shield = 205;
-                self.nova();
-                self.message(K_REVIVE, 93);
-            } else if !self.hard {
-                self.hp = self.max_hp;
-                self.shield = 195;
-                self.saved = self.saved.saturating_add(1);
-                self.nova();
-                self.message(K_REVIVE, 95);
-            }
+        if self.hp == 0 && self.build.rank[PHOENIX] != 0 && !self.build.revived {
+            self.build.revived = true;
+            self.hp = self.max_hp;
+            self.shield = 185;
+            self.nova();
+            self.spark(O, K_REVIVE, 56, 26);
+            self.message(K_REVIVE, 93);
         }
     }
     pub fn nova(&mut self) {
@@ -835,7 +900,7 @@ impl Battle {
         self.vacuum = 108;
         let base = (120. + 35. * self.area.min(10) as f32) * self.power();
         for q in &mut self.enemies {
-            if q.alive() && q.at.x.abs() < 251. && q.at.y.abs() < 183. {
+            if q.alive() && q.at.x.abs() < 315. && q.at.y.abs() < 240. {
                 q.hp -= base as i32;
                 q.flash = 6;
                 if q.kind == BOSS {
@@ -880,6 +945,70 @@ impl Battle {
             }
         }
         best
+    }
+    fn wear_boss_pods(&mut self, boss_idx: usize, dmg: i32) {
+        if dmg <= 0 || self.boss_parts == 0 {
+            return;
+        }
+        let e = self.enemies[boss_idx];
+        if !e.alive() || e.kind != BOSS {
+            return;
+        }
+        let d = (O - e.at).unit();
+        let u = d.side();
+        let pref = if self.speed.len2() > 1. {
+            if self.speed.dot(u) < 0. {
+                0
+            } else {
+                1
+            }
+        } else {
+            (self.ticks as usize) & 1
+        };
+        if self.boss_parts == 0b11 {
+            self.part_hp[pref] -= (dmg * 70 / 100).max(1);
+            self.part_hp[pref ^ 1] -= (dmg * 30 / 100).max(1);
+        } else {
+            let pod = if self.boss_parts & 1 != 0 { 0 } else { 1 };
+            self.part_hp[pod] -= (dmg * 85 / 100).max(1);
+        }
+        for pod in 0..2 {
+            if (self.boss_parts & (1 << pod)) != 0 && self.part_hp[pod] <= 0 {
+                self.break_boss_pod(boss_idx, pod);
+            }
+        }
+    }
+    fn break_boss_pod(&mut self, boss_idx: usize, pod: usize) {
+        self.boss_parts &= !(1 << pod);
+        self.parts_broken = self.parts_broken.saturating_add(1);
+        let e = self.enemies[boss_idx];
+        let d = (O - e.at).unit();
+        let u = d.side();
+        let sign = if pod == 0 { -1. } else { 1. };
+        let pod_pos = e.at + u * (sign * 34.);
+        self.pod_wreck[pod] = PodWreck {
+            at: pod_pos,
+            side: u,
+            forward: d,
+            sign: if pod == 0 { -1 } else { 1 },
+            phase: self.phase() as u8,
+            life: POD_BREAK_TIME,
+        };
+        self.burst(pod_pos, K_SHATTER, 72, 22);
+        self.hit_stop(4, 3.8, (pod_pos - O).unit());
+        self.sound(7);
+        self.sound(12);
+        self.clear_cluster(pod_pos, 72.);
+        self.score += 500;
+        self.energy = (self.energy + 8).min(100);
+        let note = if self.boss_parts == 0 {
+            K_POD_ALL
+        } else if pod == 0 {
+            K_POD_LEFT
+        } else {
+            K_POD_RIGHT
+        };
+        self.message(note, 90);
     }
     fn damage(&mut self, i: usize, damage: i32) {
         let crit = self.hit_count % 10 == 9;
@@ -1234,7 +1363,7 @@ impl Battle {
                     if self.long() {
                         self.kills % (125 + self.threat() * 28) == 0
                     } else {
-                        luck < 4 || self.kills % 43 == 0
+                        self.kills % 140 == 0
                     }
                 }) {
                 REPAIR_ORB
@@ -1247,6 +1376,9 @@ impl Battle {
             };
             if self.kills % 3 == 1 || kind != GOLD_ORB || boss || matches!(e.kind, TANK | ELITE) {
                 self.drop_gem(e.at, kind, value as u16);
+            }
+            if e.kind == ELITE {
+                self.drop_gem(e.at + pt(8., -6.), REPAIR_ORB, 6);
             }
             self.spark(
                 e.at,
@@ -1288,9 +1420,11 @@ impl Battle {
             if boss {
                 self.bosses += 1;
                 self.boss_slot = NONE;
+                self.boss_parts = 0;
+                self.part_hp = [0, 0];
                 self.energy = 100;
                 if self.hp > 0 {
-                    self.heal(if self.long() && self.hard { 2 } else { 3 });
+                    self.heal(2);
                 }
                 if self.long() {
                     self.build.rerolls = (self.build.rerolls + 1).min(5);
@@ -1505,7 +1639,7 @@ impl Battle {
         self.item = id as u8;
         let awake = id < WEAPONS && matches!(self.build.rank[id], 3 | 4 | 7);
         self.message(if awake { K_AWAKEN } else { K_LEVEL }, 88);
-        self.spark(O, if awake { K_LIGHT } else { K_LOOT }, 46, 24);
+        self.spark(O, if awake { K_AWAKEN } else { K_LEVEL }, 46, 24);
         if awake {
             self.vacuum = 65;
             self.energy = 100;
@@ -1590,19 +1724,23 @@ impl Battle {
         if self.ticks % 40 == 0 {
             self.energy = (self.energy + 1).min(100)
         }
-        if !self.hard
-            && self.ticks % (if self.long() { 1350 } else { 720 }) == 0
-            && self.hp < self.max_hp
-        {
-            self.heal(1);
-            self.spark(O, K_HEAL, 20, 25);
-        }
         let shift = self.steer(input);
+        if self.speed.len2() < 320. {
+            self.still_ticks = self.still_ticks.saturating_add(1).min(600);
+        } else {
+            self.still_ticks = self.still_ticks.saturating_sub(3);
+        }
         if self.wreck.life != 0 {
             self.wreck.life -= 1;
             self.wreck.at = self.wreck.at - shift;
             if self.wreck.life == BREAKUP_TIME - CORE_DELAY {
                 self.sound(14);
+            }
+        }
+        for w in &mut self.pod_wreck {
+            if w.life != 0 {
+                w.life -= 1;
+                w.at = w.at - shift;
             }
         }
         for s in &mut self.sparks {
@@ -1628,9 +1766,7 @@ impl Battle {
                 0
             };
             self.advance_enemies(shift);
-            if self.long() {
-                self.strikes(shift);
-            }
+            self.strikes(shift);
             if input.key(BOOST)
                 || (self.auto
                     && (self.boss()
@@ -1679,8 +1815,12 @@ impl Battle {
                 self.salvo -= apply;
                 let trail = (self.boss_trail - foe.hp).max(0);
                 self.boss_trail -= ((trail + 11) / 12).min(trail);
-                if foe.hp <= 0 {
+                let alive = foe.hp > 0;
+                if !alive {
                     self.salvo = 0;
+                } else if apply > 0 {
+                    let slot = self.boss_slot as usize;
+                    self.wear_boss_pods(slot, apply as i32);
                 }
             }
             self.harvest();

@@ -44,21 +44,22 @@ pub(super) fn draw(g: &mut Canvas, b: &Battle) {
     if w.life == 0 {
         return;
     }
-    let a = view(b, w.at);
-    if !near(g, a, 192.) {
+    let (a, ak) = proj_at(b, w.at, ALT_BOSS);
+    if !near(g, a, 210.) {
         return;
     }
+    let (sea_a, _) = proj_at(b, w.at, 0.);
     let t = BREAKUP_TIME - w.life;
     let age = t as f32;
     let after = age - CORE_DELAY as f32;
     let color = [PURPLE, HAZARD, BLUE][w.phase];
     let u = w.forward.side();
     let at = |x: f32, y: f32, z: f32| {
-        let q = u * x + w.forward * y;
-        a.offset(q.x, q.y * ISO - z)
+        let q = w.at + u * x + w.forward * y;
+        proj_at(b, q, (ALT_BOSS + z).max(0.)).0
     };
-    ring(g, a, age / 39., 96.);
-    ring(g, a, after / 52., 161.);
+    ring(g, a, age / 39., 96. * ak);
+    ring(g, sea_a, after / 52., 161. * ak);
     // Large silhouettes split along the two wings, roll and drop. Their
     // shapes and paint match the phase that was destroyed, even after a
     // change of sea palette.
@@ -110,7 +111,7 @@ pub(super) fn draw(g: &mut Canvas, b: &Battle) {
             }
         }
         if (54..69).contains(&t) {
-            let q = at(s * 89., -26., -28.);
+            let q = at(s * 89., -26., -ALT_BOSS);
             let r = (age - 53.) * 1.25;
             loop_line(g, q, r, r * 0.4, 24, if t < 61 { PAPER } else { REEF + 6 });
             for j in 0..5 {
@@ -199,5 +200,91 @@ pub(super) fn draw(g: &mut Canvas, b: &Battle) {
                 ORANGE
             },
         );
+    }
+}
+
+pub(super) fn draw_pods(g: &mut Canvas, b: &Battle) {
+    for w in &b.pod_wreck {
+        if w.life == 0 {
+            continue;
+        }
+        let origin = view(b, w.at);
+        if !near(g, origin, 138.) {
+            continue;
+        }
+        let t = POD_BREAK_TIME - w.life;
+        let age = t as f32;
+        let f = age / POD_BREAK_TIME as f32;
+        let splash_f = 0.68;
+        let s = w.sign as f32;
+        let base = [PURPLE, HAZARD, BLUE][w.phase as usize % 3];
+        let world_at = |out: f32, back: f32| w.at + w.side * (s * out) + w.forward * back;
+        if f < splash_f {
+            let k = f / splash_f;
+            let wx = world_at(52. * k, -16. * k);
+            // Parabolic plunge from boss deck altitude (68) to ocean surface (0).
+            let wz = (ALT_BOSS + 18. * k - (ALT_BOSS + 18.) * k * k).max(0.);
+            let (pod, pk) = proj_at(b, wx, wz);
+            let (sh, shk) = proj_at(b, wx, 0.);
+            if near(g, sh, 20.) {
+                disk(g, sh, round((5. + 3. * k) * shk).max(2), DEEP + 1);
+            }
+            if near(g, pod, 40.) {
+                let dir = w.side.rot(s * age * 0.19);
+                let q = |x: f32, y: f32| {
+                    let r = dir * x + dir.side() * (y * cos(0.16 * age));
+                    let scale = (1. - 0.25 * k) * pk;
+                    pod.offset(r.x * scale, r.y * ISO * scale)
+                };
+                // Smoke and flame trail behind the tumbling armored pod.
+                for j in 0..4 {
+                    let tr = j as f32 * 0.08;
+                    let kt = (k - tr).max(0.);
+                    let wkt = world_at(52. * kt, -16. * kt);
+                    let zkt = (ALT_BOSS + 18. * kt - (ALT_BOSS + 18.) * kt * kt).max(0.);
+                    let smoke = proj_at(b, wkt, zkt).0;
+                    let r = (3 + j) as f32 * pk;
+                    disk(
+                        g,
+                        smoke,
+                        round(r).max(1),
+                        if j < 2 {
+                            if j == 0 { GOLD } else { ORANGE }
+                        } else {
+                            METAL + 1
+                        },
+                    );
+                }
+                g.quad(q(-10., -7.), q(10., -6.), q(9., 7.), q(-9., 8.), INK);
+                g.tri(q(-8., -5.), q(9., -4.), q(7., 5.), METAL + 4);
+                g.tri(q(-8., -5.), q(-7., 6.), q(7., 5.), base + 3);
+                g.line(q(-7., 5.), q(8., 4.), base + 6);
+                disk(g, pod, 2, if t % 6 < 3 { WHITE } else { CORAL });
+            }
+        } else {
+            let sf = (f - splash_f) / (1. - splash_f);
+            let impact = proj_at(b, world_at(52., -16.), 0.).0;
+            if near(g, impact, 46.) {
+                ring(g, impact, sf, 30.);
+                let r = 6. + sf * 18.;
+                loop_line(
+                    g,
+                    impact,
+                    r,
+                    r * 0.42,
+                    18,
+                    if sf < 0.45 { PAPER } else { REEF + 6 },
+                );
+                for j in 0..4 {
+                    let v = j as f32 - 1.5;
+                    let h = (1. - sf) * 14.;
+                    g.line(
+                        impact.offset(v * 5., -1.),
+                        impact.offset(v * 6.5, -h),
+                        REEF + 6,
+                    );
+                }
+            }
+        }
     }
 }
