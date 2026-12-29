@@ -354,20 +354,18 @@ impl Window {
             desk.b = GetSystemMetrics(1);
         }
         let (sw, sh) = (desk.r - desk.l, desk.b - desk.t);
-        // A 3/2 stretch can pick different source rows as the window's
-        // clip region changes. Use integral physical-pixel scaling at startup.
-        // The user can still resize freely or fill the monitor with F11.
-        let fit = ((sw - 58) / WIDTH).min((sh - 98) / HEIGHT);
-        let zoom = if SS == 2 && fit >= 2 {
-            (fit / 2).min(3) * 2
-        } else {
-            fit.clamp(1, 3)
-        };
+        // Open near full work-area height at 16:9 so the arena and HD text stay spacious.
+        // Free resizing and F11 borderless fullscreen remain available.
+        let avail_w = (sw - 36).max(WIDTH);
+        let avail_h = (sh - 72).max(HEIGHT);
+        let max_w = avail_w.min(avail_h * 16 / 9);
+        let cw = (max_w * 92 / 100 / 16 * 16).max(WIDTH.min(avail_w));
+        let ch = (cw * 9 / 16).max(HEIGHT.min(avail_h));
         let mut rect = Rect {
             l: 0,
             t: 0,
-            r: WIDTH * zoom,
-            b: HEIGHT * zoom,
+            r: cw,
+            b: ch,
         };
         AdjustWindowRect(&mut rect, STYLE, 0);
         let w = rect.r - rect.l;

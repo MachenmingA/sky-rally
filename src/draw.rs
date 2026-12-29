@@ -4,7 +4,7 @@ use crate::{color::*, math::*};
 // World coordinates and hit regions retain the same scale on both builds.
 // Geometry and the depth test operate on physical pixels.
 #[cfg(hd)]
-pub const SS: usize = 2;
+pub const SS: usize = 3;
 #[cfg(not(hd))]
 pub const SS: usize = 1;
 pub const RW: usize = W * SS;
