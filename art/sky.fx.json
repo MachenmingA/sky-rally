@@ -66,6 +66,34 @@
         {"type":"ring","colors":["sun","mint","jade"],"origin":[36,42],"radius":[8,25],"width":[4,1],"lifeMs":260,"squash":0.57},
         {"type":"sparks","colors":["sun","mint","jade"],"origin":[36,43],"count":9,"angle":-90,"spread":126,"speed":85,"length":6,"width":2,"lifeMs":330}
       ]
+    },
+    {
+      "id":"shatter","durationMs":360,"impactMs":0,"frameMs":36,"seed":477,
+      "primitives":[
+        {"type":"ring","colors":["sun","spark","gold","fire","amber"],"radius":[6,31],"width":[6,1],"squash":0.76,"lifeMs":310},
+        {"type":"ring","colors":["sparkle","gold","fire","amber"],"radius":[3,24],"width":[3.5,1],"squash":0.76,"lifeMs":285,"atMs":45},
+        {"type":"sparks","colors":["sun","spark","gold","fire","amber"],"count":20,"spread":360,"angle":14,"speed":95,"gravity":38,"length":8,"width":2.2,"lifeMs":358},
+        {"type":"sparks","colors":["spark","gold","coal","ash"],"count":10,"spread":360,"angle":37,"speed":56,"gravity":28,"length":6,"width":2.8,"lifeMs":356,"atMs":20},
+        {"type":"flash","colors":["sun","spark","gold","fire"],"radius":12,"rays":7,"rotation":19,"rayLength":24,"lifeMs":175}
+      ]
+    },
+    {
+      "id":"link","durationMs":240,"impactMs":0,"frameMs":30,"seed":523,
+      "primitives":[
+        {"type":"ring","colors":["sun","steam","ice","aqua","violet"],"radius":[4,25],"width":[4,1],"squash":0.78,"lifeMs":215},
+        {"type":"ring","colors":["sparkle","gold","violet","indigo"],"radius":[2,19],"width":[2.5,1],"squash":0.78,"lifeMs":232,"atMs":24},
+        {"type":"flash","colors":["sun","steam","ice","violet"],"radius":6,"rays":4,"rotation":45,"rayLength":21,"lifeMs":150},
+        {"type":"sparks","colors":["sun","ice","violet","pink"],"count":8,"spread":360,"angle":45,"speed":95,"length":6,"width":1.8,"lifeMs":228}
+      ]
+    },
+    {
+      "id":"awaken","durationMs":360,"impactMs":0,"frameMs":40,"seed":809,
+      "primitives":[
+        {"type":"ring","colors":["sun","spark","gold","mint","jade"],"radius":[5,31],"width":[5,1],"squash":0.72,"lifeMs":290},
+        {"type":"ring","colors":["sparkle","steam","mint","gold"],"radius":[2,24],"width":[3,1],"squash":0.72,"lifeMs":295,"atMs":55},
+        {"type":"flash","colors":["sun","spark","gold","mint"],"radius":9,"rays":8,"rotation":12,"rayLength":23,"lifeMs":210},
+        {"type":"sparks","colors":["sun","spark","gold","mint"],"count":12,"origin":[36,40],"angle":-90,"spread":160,"speed":82,"length":7,"width":2,"lifeMs":345}
+      ]
     }
   ]
 }

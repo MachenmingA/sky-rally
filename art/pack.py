@@ -13,8 +13,9 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 SRC = HERE.parent / "src"
-EFFECTS = ["cannon", "blast", "chain", "cryo", "razor", "pulse", "repair"]
+EFFECTS = ["cannon", "blast", "chain", "cryo", "razor", "pulse", "repair", "shatter", "link", "awaken"]
 ITEMS = "cannon missiles arc blades escort frost magazine shell tractor armor detonate engine echo signal reactor clone stasis phoenix medkit rage energy".split()
+ADMIRALS = ["ironwing", "twins", "stormeye", "hunter", "dawn", "vortex", "glacier", "starfire", "sovereign", "pod_on", "pod_off"]
 # Match existing fixed material ramps. The flight palette also reserves 20
 # previously unused sky entries for the precise baked effect colours.
 ICON_COLORS = dict(k=1,K=0,n=2,t=3,g=4,w=5,W=6,y=7,o=8,r=9,m=10,c=11,p=12,C=13,v=14,R=15,
@@ -43,7 +44,8 @@ def bake(tool, out):
     for script, spec, name, flags in [
         ("fx_build", "sky.fx.json", "fx", ["--backend", "resvg_py", "--build-clips"]),
         ("render_pixelspec", "armory.pixelspec.json", "icons", ["--preview-scale", "4"]),
-        ("render_pixelspec", "isles.pixelspec.json", "isles", ["--preview-scale", "4"])
+        ("render_pixelspec", "isles.pixelspec.json", "isles", ["--preview-scale", "4"]),
+        ("render_pixelspec", "admirals.pixelspec.json", "admirals", ["--preview-scale", "4"]),
     ]:
         subprocess.run([sys.executable, "-B", str(scripts/(script+".py")), "--spec", str(HERE/spec),
                         "--output-dir", str(out/name), "--strict-qc", *flags], check=True)
@@ -72,7 +74,7 @@ def runs(path, colors, side):
     return packed
 
 
-def pack(fx, icons, isles):
+def pack(fx, icons, isles, admirals):
     scenery = HERE/'isles.pixelspec.json'
     checked(isles,scenery)
     specs = read(scenery)
@@ -80,11 +82,14 @@ def pack(fx, icons, isles):
     scene_map = dict(zip(colors, SCENERY, strict=True))
     fx_path = HERE / "sky.fx.json"
     icon_path = HERE / "armory.pixelspec.json"
+    admiral_path = HERE / "admirals.pixelspec.json"
     checked(fx,fx_path)
     checked(icons,icon_path)
+    checked(admirals,admiral_path)
     palette = read(fx_path)["palette"]
     fx_map = dict(zip(palette.values(), FX_COLORS, strict=True))
     icon_map = {v:ICON_COLORS[k] for k,v in read(icon_path)["palette"].items()}
+    admiral_map = {v:ICON_COLORS[k] for k,v in read(admiral_path)["palette"].items()}
     clips = read(fx/"clips.json")["clips"]
     if list(clips) != EFFECTS:
         raise ValueError("Unexpected animation order")
@@ -107,8 +112,11 @@ def pack(fx, icons, isles):
         if not 0 <= hit < total:
             raise ValueError(f"Impact outside the timeline for {key}")
         meta.append((at, len(frames), total, hit))
+    landmark_base = len(frames)
     props = ["beacon","mill","station","harbor","caldera","ruins","iceberg","tower","obelisk"]
     frames += [runs(isles/"base"/"frames"/(key+".png"),scene_map,48) for key in props]
+    admiral_base = len(frames)
+    frames += [runs(admirals/"base"/"frames"/(key+".png"),admiral_map,32) for key in ADMIRALS]
     # All runs are four bytes. No JSON parsing or file I/O during play.
     data = bytearray()
     offsets = [0]
@@ -120,6 +128,8 @@ def pack(fx, icons, isles):
         "const ART: &[u8] = include_bytes!(\"sprites.bin\");",
         "const COLORS: [u32; 20] = [" + ",".join("0x"+v[1:] for v in palette.values()) + "];",
         "const SCENERY: [u32; 32] = [" + ",".join("0x"+v[1:] for v in colors) + "];",
+        "const LANDMARK_BASE: usize = %d;" % landmark_base,
+        "const ADMIRAL_BASE: usize = %d;" % admiral_base,
         "const OFF: [usize; %d] = %s;" % (len(offsets),offsets),
         "const FX: [(usize,usize,u16,u16); %d] = %s;" % (len(meta),meta),
         "const END_MS: [u16; %d] = %s;" % (len(times),times),
@@ -136,4 +146,4 @@ if __name__ == "__main__":
     parser.add_argument("output",type=Path,help="New directory inside the workspace")
     args = parser.parse_args()
     bake(args.forge,args.output)
-    pack(args.output/"fx",args.output/"icons",args.output/"isles")
+    pack(args.output/"fx",args.output/"icons",args.output/"isles",args.output/"admirals")

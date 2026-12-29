@@ -11,6 +11,11 @@ pub const ICE: usize = 3;
 pub const BLADE: usize = 4;
 pub const PULSE: usize = 5;
 pub const REPAIR: usize = 6;
+pub const SHATTER: usize = 7;
+pub const LINK: usize = 8;
+pub const AWAKEN: usize = 9;
+pub const POD_ON: usize = 9;
+pub const POD_OFF: usize = 10;
 
 pub fn palette_into(p: &mut [u32; 256]) {
     p[96..116].copy_from_slice(&COLORS);
@@ -29,8 +34,11 @@ pub fn landmark_palette(p: &mut [u32; 256], sea: u32, shade: f32) {
 }
 
 pub fn landmark(g: &mut Canvas, id: usize, x: i32, y: i32) {
-    let first = FX[FX.len() - 1].1;
-    stamp(g, first + id, x, y - 16, 48, 48, false)
+    stamp(g, LANDMARK_BASE + id, x, y - 16, 48, 48, false)
+}
+
+pub fn emblem(g: &mut Canvas, id: usize, x: i32, y: i32, size: i32) {
+    stamp(g, ADMIRAL_BASE + id, x, y, 32, size, false)
 }
 
 fn stamp(g: &mut Canvas, frame: usize, x: i32, y: i32, side: i32, size: i32, muted: bool) {
