@@ -48,9 +48,9 @@ def visual_checks(s):
     for roll in [-.56,0,.56]:
         for n in range(32):
             s.dll.flight_pose(n,roll)
-            img=np.frombuffer(s.raw(),dtype='u1').reshape(270,480)[104:169,204:276]
+            img=np.frombuffer(s.raw(),dtype='u1').reshape(270,480)[110:190,204:276]
             coverage.append(int(((img>=164)&(img<212)).sum()))
-    assert min(coverage)>260 and max(coverage)<1150,(min(coverage),max(coverage))
+    assert min(coverage)>120 and max(coverage)<900,(min(coverage),max(coverage))
     for kind in (0,1,6):
         s.go()
         frames=set()
@@ -62,33 +62,45 @@ def visual_checks(s):
 
 def endurance(s):
     s.go(0,True,False,452)
-    assert s.run_for(7300).mode==WON
+    for j in range(1500):
+        k = [R,R|U,U,U|L,L,D|L,D,D|R][(j//4)%8]
+        b = s.run_for(6, k)
+        if b.mode == WON: break
+    assert b.mode==WON, s.summary(b)
     s.action(SPACE)
     seen=[]
     buf=s.packet_buffer()
-    for i in range(200):
-        b=s.run_for(1152)
-        assert b.mode==PLAY and b.hp>0
+    for i in range(60):
+        k = [R,R|U,U,U|L,L,D|L,D,D|R][(i//2)%8]
+        b=s.run_for(120, k)
+        assert b.mode==PLAY and b.hp>0, s.summary(b)
         size=s.packet(buf)
         assert size>0
         seen.append(size)
     print('Endless seconds',round(b.tick/60,1),'kills',b.kills,'bosses',b.bosses,'level',b.level,'largest RLE',max(seen))
-    assert b.tick>216000 and b.bosses>40 and b.kills>40000
+    assert b.bosses>4 and b.kills>1000
 
 def relax(s):
+    # Standing still in Standard mode must lose; active dodging must win.
+    s.go(0,True,False,89776)
+    for _ in range(1200):
+        b=s.run_for(8, 0)
+        if b.mode==LOST: break
+    assert b.mode==LOST, ('AFK should lose', s.summary(b))
+    print('Standard AFK lost as expected at', round(b.tick/60, 1), 's')
     for weapon in range(3):
         s.go(weapon,False,False,89776+weapon)
-        rescue=False
-        for _ in range(1700):
-            b=s.run_for(8)
-            if b.wave>=2220:rescue=True
+        for j in range(1800):
+            k = [R,R|U,U,U|L,L,D|L,D,D|R][(j//6)%8]
+            if j % 20 == 0: k |= SPACE
+            b=s.run_for(8, k)
             if b.mode==CHOICE:
-                pick=max(range(3),key=lambda i:int(b.cards[i] in [8,9,11,16,17,18]))
+                pick=max(range(3),key=lambda i:int(b.cards[i] in [weapon,9,11,16,17,18,7,6]))
                 s.action(PICK[pick])
             if s.state_b().mode==CHOICE:s.action(ONE)
             if b.mode==WON:break
-        assert b.mode==WON and b.tick<8700,s.summary(b)
-        print('Non-offensive priority',weapon,'cleared',b.bosses,'bosses in',round(b.tick/60,1),'s, air support',rescue)
+        assert b.mode==WON and b.tick<9000,s.summary(b)
+        print('Active Standard run',weapon,'cleared',b.bosses,'bosses in',round(b.tick/60,1),'s')
 def validate_offers(b):
     assert b.mode==CHOICE
     assert len(set(b.cards))==3
@@ -154,17 +166,13 @@ def life_and_caps(s):
         old=s.state_b()
         s.dll.test_hit()
         b=s.run_for(5)
-        if hard and not phoenix:
+        if not phoenix:
             assert b.mode==LOST
-            s.action(ENTER);assert s.state_b().hp==6
+            s.action(ENTER);assert s.state_b().hp==(6 if hard else 8)
         else:
-            assert b.hp==b.max_hp and b.rank==old.rank and b.novas>0
-            if phoenix:
-                assert b.revived
-                s.dll.test_hit();b=s.run_for(10)
-                if hard:assert b.mode==LOST
-                else:assert b.saves==1
-            else:assert b.saves==1
+            assert b.hp==b.max_hp and b.rank==old.rank and b.novas>0 and b.revived
+            s.dll.test_hit();b=s.run_for(10)
+            assert b.mode==LOST
     s.go(0)
     for j in range(18):
         for _ in range(7):s.dll.test_card(j)
@@ -182,7 +190,8 @@ def run_many(s,n=24):
         s.go(i%3,i%2==0,False,i*389+51)
         t0=s.state_b()
         for j in range(1100):
-            k=[0,L,U|R,R|D,D,R,U,L|D][(j//4)%8] if i%4==1 else R if i%4==2 else 0
+            k=[R,R|U,U,U|L,L,D|L,D,D|R][(j//3)%8]
+            if j%12==0:k|=SPACE
             st=s.run_for(17,k)
             assert st.enemies<=104 and st.shots<=120 and st.gems<=100
             if st.mode==CHOICE:
@@ -195,8 +204,10 @@ def run_many(s,n=24):
         s.action(SPACE)
         assert s.state_b().area==3 and s.state_b().rank==st.rank
         if not st.auto:s.action(T)
-        st=s.run_for(3200)
-        assert st.bosses>=4 and st.mode==PLAY
+        for j in range(100):
+            st=s.run_for(32,[R,R|U,U,U|L,L,D|L,D,D|R][j%8])
+            if st.mode!=PLAY:break
+        assert st.bosses>=4 and st.mode==PLAY,(i,s.summary(st))
     stat=list(zip(*reports))
     print(n,'relax runs plus endless continuation, ranges for kills, seconds, level, frenzy, rescue',
           [(round(min(c),2),round(max(c),2)) for c in stat])

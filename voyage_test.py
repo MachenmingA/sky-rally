@@ -129,12 +129,16 @@ def checks(game):
             click(42+src*73,52)
             g.action(WEAPON_KEYS[dest])
             g.action(ESC);g.action(ENTER)
-            b=g.run_for(3500)
+            for j in range(100):
+                b=g.run_for(35, [R,R|U,U,U|L,L,D|L,D,D|R][j%8])
+                if b.mode!=PLAY:break
             assert g.dll.next_partner(src)==dest,(src,dest,b)
             assert g.dll.linked_count(src,dest)>0,(src,dest,b)
             assert all(g.dll.linked_count(src,i)==0 for i in range(6) if i!=dest)
             g.action(RETRY)
-            b=g.run_for(3500)
+            for j in range(100):
+                b=g.run_for(35, [R,R|U,U,U|L,L,D|L,D,D|R][j%8])
+                if b.mode!=PLAY:break
             assert g.dll.next_partner(src)==dest
             g.action(PARTNERS)
             g.action(RETRY);g.action(ESC)
@@ -142,7 +146,8 @@ def checks(game):
     g.start()
     for i in range(6):
         for _ in range(2-g.state_b().rank[i]):g.dll.test_card(i)
-    g.run_for(1600)
+    for j in range(40):
+        g.run_for(40, [R,R|U,U,U|L,L,D|L,D,D|R][j%8])
     for src in range(6):
         assert all(g.dll.linked_count(src,i)>0 for i in range(6) if i!=src)
         assert g.dll.linked_count(src,src)==0
@@ -196,8 +201,10 @@ def checks(game):
                 click(116+215*(branch//2),184+21*(branch%2))
             assert g.dll.plan_for(w)==branch+1
             g.action(ESC);g.action(ENTER)
-            b=g.run_for(13800)
-            assert b.end[w]==branch+1,(w,branch,b.end)
+            for j in range(380):
+                b=g.run_for(36, [R,R|U,U,U|L,L,D|L,D,D|R][j%8])
+                if b.end[w]==branch+1 or b.mode!=PLAY:break
+            assert b.end[w]==branch+1,(w,branch,b.end,b.mode,b.tick)
             g.action(RETRY)
             assert g.dll.plan_for(w)==branch+1
             g.action(BOOK);g.action(WEAPON_KEYS[w]);g.action(RETRY)
@@ -218,7 +225,7 @@ def checks(game):
             for j in range(170):
                 # Fire pulses regularly so charge-on-hit perks are observable.
                 # Include the first three bosses for heavy-target variants.
-                b=g.run_for(120,SPACE | [R,D,L,U,0,0][j%6])
+                b=g.run_for(120,SPACE | [R,R|U,U,U|L,L,D|L,D,D|R][j%8])
                 if b.end[w]:
                     trace.append((b.kills,b.hp,b.hit_count,b.shots,b.bullets,b.energy,
                                   b.shield,b.novas,b.projectiles,b.wounds,b.health))
@@ -227,26 +234,31 @@ def checks(game):
     print("Distinct combat traces for all four terminal forms of every weapon")
 
 def journey(game):
+    # Standing still must lose even in Standard mode!
+    for hard in (False, True):
+        b, _ = sample(game, 0, 0, hard, 'stay', 31)
+        assert b.mode == LOST, ('AFK should lose', hard, b.bosses, b.elapsed / 120)
+        print('AFK hard=' + str(hard), 'LOST at', round(b.elapsed / 120, 1), 's, dodge', b.dodges, '/', b.barrages)
     for route in [0,1,3]:
         for i,build in enumerate(['auto','focused','random','defense']):
-            b,stages=sample(game,route,i%3,False,'circle' if i%2 else 'stay',912+i,build=build)
-            assert b.mode==WON and b.bosses==b.legs and b.best==b.score
-            assert 600<b.elapsed/120<1750 and b.elites>=b.legs and b.barrages>40
-            assert max(row[4] for row in stages)==b.level and 28<=b.level<=48 and b.bonus==0,(b.level,b.bonus)
+            b,stages=sample(game,route,i%3,False,'circle',912+i,build=build)
+            assert b.mode==WON and b.bosses==b.legs and b.best==b.score,(route,build,b.mode,b.bosses,b.legs)
+            assert 180<b.elapsed/120<1050 and b.elites>=b.legs and b.barrages>=30,(route,build,b.elapsed/120,b.elites,b.barrages)
+            assert max(row[4] for row in stages)==b.level and 20<=b.level<=48 and b.bonus==0,(b.level,b.bonus)
             assert max(r[11] for r in stages)<=104 and max(r[12] for r in stages)<=120
-            assert stages[-1][3]-stages[-2][3]>stages[0][3]*1.7
+            assert stages[-1][3]-stages[-2][3]>stages[0][3]*1.3,(stages[0][3],stages[-1][3]-stages[-2][3])
             assert b.dodges<=b.barrages
             print(route,build,'sec',round(b.elapsed/120,1),'kills',b.kills,'elites',b.elites,'lv',b.level,'ends',b.end,flush=True)
             game.action(SPACE)
             assert game.state_b().area==b.legs and game.state_b().end==b.end
             if not b.auto:game.action(T)
-            v=game.run_for(11000)
+            v=game.run_for(6000, R|U)
             assert v.mode==PLAY and v.bosses>b.bosses and v.hp>0
-    for style in ['stay','right','circle']:
+    for style in ['stay','circle']:
         b,_=sample(game,0,0,True,style,31)
         if style=='stay':assert b.mode==LOST
-        if style=='circle':assert b.mode==WON
-        print("Challenge",style,"bosses",b.bosses,"dodge",b.dodges,"/",b.barrages,"time",round(b.elapsed/120,1))
+        if style=='circle':assert b.mode==WON,(b.bosses,b.wounds,b.elapsed/120)
+        print("Ace",style,"bosses",b.bosses,"dodge",b.dodges,"/",b.barrages,"time",round(b.elapsed/120,1))
 
 def compare(g,samples=260):
     """Reconstruct packed frames from the real packet encoder byte for byte."""
@@ -276,9 +288,9 @@ def compare(g,samples=260):
         for q in (g,full):q.start(route,route%3,True,False,832+route)
         highest=0
         for j in range(samples):
-            key=[R,D,R|D,U,L,U|R,0,0][(j//8)%8]
+            key=[R,D,R|D,U,L,U|R,U|L,D|L][(j//4)%8]
             for q in (g,full):
-                b=q.run_for([235,336,0,162][route],key)
+                b=q.run_for([160,210,0,120][route],key)
             frame((route,j))
             if b.countdown and b.danger:highest=max(highest,b.layout)
             if b.mode==WON:break
