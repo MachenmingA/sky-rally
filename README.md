@@ -119,6 +119,22 @@
 
 仓库已包含飞机模型、界面字形和图标。编译环境为 64 位 Windows、Python 3.12、Rust 1.100.0 和两套 x64 Windows 工具链。MSVC 目标负责生成机器码，使用 Rust 自带的 rust-lld 和 GNU 工具链附带的系统导入库链接。编译过程不下载 crates，不要求另装游戏引擎。
 
+## Bevy 0.20 硬件 3D 版（`bevy3d/`）
+
+仓库同时提供独立工作区 `bevy3d/`：保留原版 `#![no_std]` 单文件与全部 `src/*.rs` 零改动，通过 `sim_core` 直接复用原版 120 Hz 确定性战斗与音频合成核心，前端切换为 **Bevy 0.20.1 硬件 3D 渲染器**（`wgpu` / Vulkan、PBR 实时阴影、HDR Bloom、线性雾效、矢量中文字体界面与 `cpal` 实时音频桥接），并包含经典 3D 穿环模式。
+
+- **新增快捷键**：`F2` 切换战术俯视 / 戏剧追尾 3D 镜头；`F11` 切换无边框全屏。
+- **构建与运行**（Windows GNU 工具链 + MSYS2 MinGW64）：
+
+```powershell
+$env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
+cargo +stable-x86_64-pc-windows-gnu test --manifest-path bevy3d\Cargo.toml -p sim_core
+cargo +stable-x86_64-pc-windows-gnu build --release --manifest-path bevy3d\Cargo.toml
+.\bevy3d\target\release\sky-rally-3d.exe
+```
+
+- **离屏抓图自检**：`.\bevy3d\target\release\sky-rally-3d.exe --capture build\preview-bevy3d`（生成主菜单、战斗、升级选牌、首领翼舱破甲与经典 3D 穿环 5 张实机 GPU 渲染截图）。
+
 已安装 rustup 的开发者可先准备以下两套工具链。
 
 ```powershell
