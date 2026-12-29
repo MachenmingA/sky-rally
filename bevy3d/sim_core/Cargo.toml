@@ -1,0 +1,12 @@
+[package]
+name = "sim_core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "sim_core"
+path = "src/lib.rs"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(lab)'] }
+
